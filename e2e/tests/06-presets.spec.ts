@@ -6,7 +6,7 @@ interface DeviceMessage {
   components: Record<string, { platform: string; command_topic: string; payload_press?: string }>;
 }
 
-test('a preset is saved, announced as a button, held back without remote start, and deleted', async ({
+test('a preset is saved, announced as a button, only selected without remote start, and deleted', async ({
   page,
   device,
   broker,
@@ -34,9 +34,10 @@ test('a preset is saved, announced as a button, held back without remote start, 
     })
     .toBe(`homeconnect/${device}/_control/start_program/set`);
 
-  // The simulator has remote start off: the start is held back with the reason, not sent.
+  // The simulator has remote start off: a tap would only select the preset, and says so.
   await expect(page.getByTestId('remote-start-blocked')).toHaveCount(1);
-  await expect(preset.getByTestId('preset-start')).toBeDisabled();
+  await expect(preset.getByTestId('preset-start')).toBeEnabled();
+  await expect(preset.getByTestId('preset-start')).toHaveAttribute('title', /selects the preset/u);
 
   await preset.getByTestId('preset-delete').click();
   await preset.getByTestId('preset-delete-confirm').click();
