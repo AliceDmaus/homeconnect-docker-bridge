@@ -616,9 +616,14 @@ async fn start_preset(
         .presets()
         .get(&slug, &id)
         .ok_or_else(|| ApiFailure::not_found("no such preset"))?;
+    let payload = crate::presets::start_payload(&preset);
+    // Its programme first, so the appliance reports the options the filter below judges.
+    if let Err(error) = crate::presets::select_for_start(&state, &slug, &payload).await {
+        tracing::warn!(device = %slug, preset = %id, %error, "preset selection refused");
+        return Ok(outcome(Err(error)));
+    }
     let shadow = state.shadows().shadow(&slug);
     let values = shadow.as_deref().map(|shadow| shadow.lock().clone());
-    let payload = crate::presets::start_payload(&preset);
     // Only the options the appliance accepts now: it refuses a start that sets one it only reports.
     let payload =
         crate::presets::startable_payload(&payload, &entry.entity_descriptors(shadow.as_deref()))

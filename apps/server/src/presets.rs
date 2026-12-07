@@ -12,6 +12,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use parking_lot::Mutex;
 
@@ -190,6 +191,60 @@ impl PresetStore {
 #[must_use]
 pub fn start_payload(preset: &Preset) -> String {
     serde_json::json!({ "program": preset.program, "options": preset.options }).to_string()
+}
+
+/// How long a start waits for the appliance to report the programme it was asked to select.
+const SELECTION_WAIT: Duration = Duration::from_secs(5);
+/// How often it looks.
+const SELECTION_POLL: Duration = Duration::from_millis(200);
+/// Once the selection shows, how long the appliance gets to report that programme's options.
+const OPTIONS_SETTLE: Duration = Duration::from_millis(800);
+
+/// Selects the programme a start request names, when the appliance has another one selected, and
+/// waits for it to show.
+///
+/// The appliance reports access and availability for the *selected* programme's options, so
+/// [`startable_payload`] can only judge a preset's options once its programme is the selected one:
+/// a Max Efficient preset pressed while Intensive is selected would otherwise be judged by
+/// Intensive's options. Nothing is selected on an appliance where a selection starts the programme
+/// (see [`hc_core::bridge::build_select_only_command`]), nor for a payload that names no programme.
+///
+/// # Errors
+///
+/// The guard's or the appliance's refusal of the selection.
+pub async fn select_for_start(
+    state: &crate::state::AppState,
+    slug: &str,
+    payload: &str,
+) -> Result<(), hc_core::write::WriteError> {
+    let Some(program) = serde_json::from_str::<serde_json::Value>(payload)
+        .ok()
+        .and_then(|request| request.get("program")?.as_str().map(str::to_owned))
+    else {
+        return Ok(());
+    };
+    let (Some(entry), Some(writer)) = (state.devices().entry(slug), state.writers().writer(slug))
+    else {
+        return Ok(());
+    };
+    let selected = || entry.selected_program_key(state.shadows().shadow(slug).as_deref());
+    if selected().as_deref() == Some(program.as_str()) {
+        return Ok(());
+    }
+    let Some(command) = hc_core::bridge::build_select_only_command(&entry.model, &program) else {
+        return Ok(());
+    };
+    writer.lock().await.write(&command).await?;
+    let deadline = tokio::time::Instant::now() + SELECTION_WAIT;
+    while selected().as_deref() != Some(program.as_str()) {
+        if tokio::time::Instant::now() >= deadline {
+            tracing::warn!(device = %slug, %program, "the selection did not show; starting anyway");
+            return Ok(());
+        }
+        tokio::time::sleep(SELECTION_POLL).await;
+    }
+    tokio::time::sleep(OPTIONS_SETTLE).await;
+    Ok(())
 }
 
 /// `payload` with only the options the appliance accepts now.

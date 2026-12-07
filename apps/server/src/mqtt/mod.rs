@@ -216,6 +216,12 @@ pub async fn route_inbound_set(
     };
     let identity = entry.profile.identity();
     let names = CatalogueNames::for_device(&identity.brand, &identity.vib);
+    // A start's programme first, so the appliance reports the options the filter below judges.
+    if relative == hc_core::bridge::START_PROGRAM_TOPIC
+        && let Err(error) = crate::presets::select_for_start(state, slug, payload).await
+    {
+        return SetRouting::Refused(error.to_string());
+    }
     // Only a start reads the values. A snapshot, so the shadow's lock is not held across the write.
     let values = (relative == hc_core::bridge::START_PROGRAM_TOPIC)
         .then(|| state.shadows().shadow(slug))

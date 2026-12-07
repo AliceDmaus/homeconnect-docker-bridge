@@ -3270,6 +3270,39 @@ async fn a_start_request_leaves_out_options_the_programme_only_reports() {
     );
 }
 
+#[test]
+fn a_preset_selects_its_programme_first_only_where_selecting_does_not_start_it() {
+    // The dishwasher starts through its own activeProgram, so selecting first is harmless and lets
+    // it report the preset programme's options; on a hob a selection is already the start.
+    let dishwasher = fixture_profile("dishwasher-tls.zip");
+    let model = dishwasher.model();
+    let program = model
+        .programs()
+        .values()
+        .find_map(|program| program.key.clone())
+        .expect("a declared programme");
+    let command = hc_core::bridge::build_select_only_command(model, &program)
+        .expect("the dishwasher selects without starting");
+    assert_eq!(command.resource, "/ro/selectedProgram");
+    assert!(command.options.is_empty(), "a selection sets no options");
+    assert!(
+        hc_core::bridge::build_select_only_command(model, "No.Such.Program").is_none(),
+        "an undeclared programme is not selected"
+    );
+
+    let hob = fixture_profile("hob-aes.zip");
+    let model = hob.model();
+    let program = model
+        .programs()
+        .values()
+        .find_map(|program| program.key.clone())
+        .expect("a declared programme");
+    assert!(
+        hc_core::bridge::build_select_only_command(model, &program).is_none(),
+        "on a hob selecting starts, so a preset start does not select first"
+    );
+}
+
 #[tokio::test]
 async fn a_saved_preset_is_announced_as_a_button_on_the_start_topic() {
     let (profile, mapping, _) = dishwasher();

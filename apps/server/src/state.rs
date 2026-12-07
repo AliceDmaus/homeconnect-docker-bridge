@@ -248,6 +248,12 @@ impl DeviceEntry {
         Some((key, options))
     }
 
+    /// The dotted key of the programme the appliance has selected now.
+    #[must_use]
+    pub fn selected_program_key(&self, shadow: Option<&Mutex<Shadow>>) -> Option<String> {
+        self.selected_program(shadow)?.key.clone()
+    }
+
     /// The programme the appliance has selected now, from the shadow's `Root.SelectedProgram`.
     fn selected_program(&self, shadow: Option<&Mutex<Shadow>>) -> Option<&hc_profile::Program> {
         let selector = self
