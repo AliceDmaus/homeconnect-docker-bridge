@@ -1,7 +1,10 @@
-# 0.4.1-beta.22
+# 0.4.1-beta.23
 
-Pre-release built from `73afb1e`. Changes since the first commit:
+Pre-release built from `ebfb0ec`. Changes since the first commit:
 
+- fix(presets): Live-Filter nur fürs gewählte Programm, Start-Pfad-Regel geteilt
+- fix(presets): Favorit wählt zuerst sein Programm, dann werden die Optionen geprüft
+- fix(presets): Favorit-Start prüft das Live-Access-Wort, nicht nur den Set-Topic
 - fix(presets): Favorit startet nur mit Optionen, die das Gerät gerade annimmt
 - feat(web): Standby als eigener Zustand neben An und Aus
 - fix(web): Tür offen und Fernstart aus nur einmal oben, nicht an jedem Start-Knopf
