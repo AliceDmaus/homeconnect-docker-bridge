@@ -1,7 +1,8 @@
-# 0.4.1-beta.21
+# 0.4.1-beta.22
 
-Pre-release built from `507ebad`. Changes since the first commit:
+Pre-release built from `73afb1e`. Changes since the first commit:
 
+- fix(presets): Favorit startet nur mit Optionen, die das Gerät gerade annimmt
 - feat(web): Standby als eigener Zustand neben An und Aus
 - fix(web): Tür offen und Fernstart aus nur einmal oben, nicht an jedem Start-Knopf
 - feat(web): Verbrauch oben in den Einstellungen, Protokollstufe nur ohne Vorgabe des Add-ons
