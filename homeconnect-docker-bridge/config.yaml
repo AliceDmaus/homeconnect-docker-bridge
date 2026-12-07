@@ -1,5 +1,5 @@
 name: HomeConnect Docker Bridge
-version: "0.4.1-beta.25"
+version: "0.4.1-beta.26"
 slug: homeconnect_docker_bridge
 description: Inoffizielle lokale Steuerung für Home-Connect-Geräte über MQTT, nicht mit BSH verbunden (Fork von ediiiz/Kessel).
 url: https://github.com/AliceDmaus/homeconnect-docker-bridge

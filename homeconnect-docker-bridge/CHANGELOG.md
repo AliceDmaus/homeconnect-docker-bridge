@@ -1,7 +1,11 @@
-# 0.4.1-beta.25
+# 0.4.1-beta.26
 
-Pre-release built from `84777e2`. Changes since the first commit:
+Pre-release built from `f759e00`. Changes since the first commit:
 
+- feat(web): im Lauf bleiben auch Geräte-Einstellungen bedienbar, die das Gerät annimmt
+- feat(web): im Lauf bleiben Optionen bedienbar, die das Gerät gerade annimmt
+- fix(presets): ausgeschalteter Waschtrockner meldet 'erst einschalten' statt 400
+- feat(presets): ohne Fernstart wählt ein Favorit nur aus
 - fix(presets): nach der Vorauswahl mit frischem Geräte-Eintrag filtern
 - fix(start): Waschtrockner startet über activeProgram, sobald Fernstart an ist
 - fix(presets): Live-Filter nur fürs gewählte Programm, Start-Pfad-Regel geteilt
