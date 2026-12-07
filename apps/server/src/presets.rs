@@ -193,8 +193,9 @@ pub fn start_payload(preset: &Preset) -> String {
     serde_json::json!({ "program": preset.program, "options": preset.options }).to_string()
 }
 
-/// How long a start waits for the appliance to report the programme it was asked to select.
-const SELECTION_WAIT: Duration = Duration::from_secs(5);
+/// How long a start waits for the appliance to report the programme it was asked to select. The
+/// washer takes about four seconds.
+const SELECTION_WAIT: Duration = Duration::from_secs(10);
 /// How often it looks.
 const SELECTION_POLL: Duration = Duration::from_millis(200);
 /// Once the selection shows, how long the appliance gets to report that programme's options.

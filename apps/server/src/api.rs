@@ -609,10 +609,9 @@ async fn start_preset(
     State(state): State<AppState>,
     Path((slug, id)): Path<(String, String)>,
 ) -> Result<(StatusCode, Json<WriteOutcome>), ApiFailure> {
-    let entry = state
-        .devices()
-        .entry(&slug)
-        .ok_or_else(|| ApiFailure::not_found("no such device"))?;
+    if state.devices().entry(&slug).is_none() {
+        return Err(ApiFailure::not_found("no such device"));
+    }
     let preset = state
         .presets()
         .get(&slug, &id)
@@ -623,6 +622,12 @@ async fn start_preset(
         tracing::warn!(device = %slug, preset = %id, %error, "preset selection refused");
         return Ok(outcome(Err(error)));
     }
+    // The selection revises the appliance's description (which options it now takes); the entry
+    // read above predates it.
+    let entry = state
+        .devices()
+        .entry(&slug)
+        .ok_or_else(|| ApiFailure::not_found("no such device"))?;
     let shadow = state.shadows().shadow(&slug);
     let values = shadow.as_deref().map(|shadow| shadow.lock().clone());
     // Only the options the appliance accepts now: it refuses a start that sets one it only reports.

@@ -222,6 +222,16 @@ pub async fn route_inbound_set(
     {
         return SetRouting::Refused(error.to_string());
     }
+    // The selection revises the appliance's description (which options it now takes); the entry
+    // read above predates it.
+    let entry = if relative == hc_core::bridge::START_PROGRAM_TOPIC {
+        match state.devices().entry(slug) {
+            Some(entry) => entry,
+            None => return SetRouting::NoDevice,
+        }
+    } else {
+        entry
+    };
     // Only a start reads the values. A snapshot, so the shadow's lock is not held across the write.
     let values = (relative == hc_core::bridge::START_PROGRAM_TOPIC)
         .then(|| state.shadows().shadow(slug))
