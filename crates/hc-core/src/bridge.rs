@@ -564,18 +564,11 @@ pub fn stop_program_command(model: &EntityModel) -> WriteCommand {
 /// The command that only selects `program` (a dotted key), so the appliance reports that
 /// programme's options before a start that sets them.
 ///
-/// `None` where a selection would itself start the programme (a cooktop, an oven: no writable
-/// `<activeProgram>` to start through), or where `program` is not declared.
+/// `None` where a selection would itself start the programme (a hob, an oven: see
+/// [`crate::write::starts_through_active_program`]), or where `program` is not declared.
 #[must_use]
 pub fn build_select_only_command(model: &EntityModel, program: &str) -> Option<WriteCommand> {
-    let starts_apart = model.entities().values().any(|entity| {
-        matches!(entity.kind, hc_profile::EntityKind::ActiveProgram)
-            && entity
-                .access
-                .as_ref()
-                .is_some_and(hc_profile::Access::is_writable)
-    });
-    if !starts_apart {
+    if !crate::write::starts_through_active_program(model) {
         return None;
     }
     select_program_command(model, program).ok()

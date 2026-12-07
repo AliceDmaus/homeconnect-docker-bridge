@@ -247,6 +247,31 @@ pub async fn select_for_start(
     Ok(())
 }
 
+/// The start request to send for `payload` on `entry`: filtered by [`startable_payload`] when the
+/// programme it names is the one the appliance has selected, else unchanged.
+///
+/// The live access and availability words describe the *selected* programme's options. Judged
+/// against another programme's (or none, on an idle washer) they would drop options the preset's
+/// programme takes; the start frame's own per-programme check
+/// (`hc_core::bridge::build_start_with_options`) still applies then.
+#[must_use]
+pub fn start_request(
+    entry: &crate::state::DeviceEntry,
+    shadow: Option<&parking_lot::Mutex<hc_core::shadow::Shadow>>,
+    payload: &str,
+) -> String {
+    let named = serde_json::from_str::<serde_json::Value>(payload)
+        .ok()
+        .and_then(|request| request.get("program")?.as_str().map(str::to_owned));
+    match named {
+        Some(program) if entry.selected_program_key(shadow).as_deref() == Some(&program) => {
+            startable_payload(payload, &entry.entity_descriptors(shadow))
+                .unwrap_or_else(|| payload.to_owned())
+        }
+        _ => payload.to_owned(),
+    }
+}
+
 /// `payload` with only the options the appliance accepts now.
 ///
 /// Judged by `entities`, the live descriptors: available, and writable by the appliance's current

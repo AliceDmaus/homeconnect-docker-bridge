@@ -152,12 +152,7 @@ pub fn start_command(
     program: u16,
     options: Vec<(u16, Value)>,
 ) -> WriteCommand {
-    let via_active = model
-        .entities()
-        .values()
-        .find(|entity| matches!(entity.kind, EntityKind::ActiveProgram))
-        .and_then(|entity| entity.access.as_ref())
-        .is_some_and(|access| access.is_writable() || matches!(access, Access::None));
+    let via_active = starts_through_active_program(model);
     let resource = if via_active {
         crate::bridge::ACTIVE_PROGRAM_RESOURCE
     } else {
@@ -173,6 +168,20 @@ pub fn start_command(
         validate: via_active,
         options,
     }
+}
+
+/// Whether this appliance starts through a writable `<activeProgram>`, so a selection only selects.
+///
+/// Where it does not (the hob, the oven), a selection on `/ro/selectedProgram` is the start. Read
+/// from the profile's own description, as [`start_command`] reads it.
+#[must_use]
+pub fn starts_through_active_program(model: &EntityModel) -> bool {
+    model
+        .entities()
+        .values()
+        .find(|entity| matches!(entity.kind, EntityKind::ActiveProgram))
+        .and_then(|entity| entity.access.as_ref())
+        .is_some_and(|access| access.is_writable() || matches!(access, Access::None))
 }
 
 /// The byte transport a write is handed to: a real device connection or a test fake.

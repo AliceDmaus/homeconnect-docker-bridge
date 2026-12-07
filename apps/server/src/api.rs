@@ -625,9 +625,7 @@ async fn start_preset(
     let shadow = state.shadows().shadow(&slug);
     let values = shadow.as_deref().map(|shadow| shadow.lock().clone());
     // Only the options the appliance accepts now: it refuses a start that sets one it only reports.
-    let payload =
-        crate::presets::startable_payload(&payload, &entry.entity_descriptors(shadow.as_deref()))
-            .unwrap_or(payload);
+    let payload = crate::presets::start_request(&entry, shadow.as_deref(), &payload);
     let command =
         hc_core::bridge::build_start_with_options(&entry.model, values.as_ref(), &payload)
             .map_err(|error| ApiFailure::bad_request(error.to_string()))?;
