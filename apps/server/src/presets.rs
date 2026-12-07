@@ -233,6 +233,13 @@ pub async fn select_for_start(
     if selected().as_deref() == Some(program.as_str()) {
         return Ok(());
     }
+    // A washer takes no programme while it is off: it reports the selection read-only then.
+    let shadow = state.shadows().shadow(slug);
+    if !selection_open(&entry.entity_descriptors(shadow.as_deref())) {
+        return Err(hc_core::write::WriteError::NotNow(
+            "switch the appliance on first: it takes no programme while it is off".to_owned(),
+        ));
+    }
     let command = hc_core::bridge::build_select_only_command(&entry.model, &entry.live, &program)
         .or_else(|| {
             selecting_only_selects(&entry.profile.identity().device_type)
@@ -387,6 +394,22 @@ pub fn start_request(
     }
 }
 
+/// Whether the appliance takes a programme selection now, by the access it reports on
+/// `Root.SelectedProgram`. A washer reports it read-only while switched off; a dishwasher keeps it
+/// writable. An appliance that reports no access word is asked.
+fn selection_open(entities: &[crate::types::EntityDescriptor]) -> bool {
+    entities
+        .iter()
+        .find(|entity| {
+            entity
+                .feature_key
+                .as_deref()
+                .is_some_and(|key| key.ends_with("Root.SelectedProgram"))
+        })
+        .and_then(|entity| entity.access.as_deref())
+        .is_none_or(|access| hc_profile::Access::parse(access).is_writable())
+}
+
 /// Whether a selection on this kind of appliance only selects, whatever its profile says.
 ///
 /// A washer declares `<activeProgram>` read until remote start is on, like a hob, yet a programme
@@ -458,7 +481,22 @@ fn id_for(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{PresetStore, id_for, selecting_only_selects, start_held_back, startable_payload};
+    use super::{
+        PresetStore, id_for, selecting_only_selects, selection_open, start_held_back,
+        startable_payload,
+    };
+
+    #[test]
+    fn a_switched_off_washer_takes_no_selection() {
+        let off = descriptor("BSH.Common.Root.SelectedProgram", "read");
+        let on = descriptor("BSH.Common.Root.SelectedProgram", "readWrite");
+        assert!(!selection_open(&[off]));
+        assert!(selection_open(&[on]));
+        assert!(
+            selection_open(&[]),
+            "an appliance that says nothing is asked"
+        );
+    }
 
     fn status(key: &str, value: &str) -> crate::types::EntityDescriptor {
         let mut entity = descriptor(key, "read");

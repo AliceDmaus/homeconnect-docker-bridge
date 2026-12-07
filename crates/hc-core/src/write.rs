@@ -94,6 +94,10 @@ pub enum WriteError {
     /// The write did not go through: the connection failed, or the appliance refused it.
     #[error("{0}")]
     Transport(String),
+    /// The appliance takes no such write in the state it reports now (switched off, say). Carries
+    /// what the operator can do about it.
+    #[error("{0}")]
+    NotNow(String),
 }
 
 /// The access gate: a write is permitted only if the feature's `access` is writable, or is
