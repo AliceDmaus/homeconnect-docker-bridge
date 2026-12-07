@@ -1,7 +1,8 @@
-# 0.4.1-beta.23
+# 0.4.1-beta.24
 
-Pre-release built from `ebfb0ec`. Changes since the first commit:
+Pre-release built from `03783f5`. Changes since the first commit:
 
+- fix(start): Waschtrockner startet über activeProgram, sobald Fernstart an ist
 - fix(presets): Live-Filter nur fürs gewählte Programm, Start-Pfad-Regel geteilt
 - fix(presets): Favorit wählt zuerst sein Programm, dann werden die Optionen geprüft
 - fix(presets): Favorit-Start prüft das Live-Access-Wort, nicht nur den Set-Topic
