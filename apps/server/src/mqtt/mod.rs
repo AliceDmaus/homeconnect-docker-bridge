@@ -226,6 +226,14 @@ pub async fn route_inbound_set(
     if let Some(values) = &values {
         device = device.with_values(values);
     }
+    // A preset button's start carries options; only those the appliance accepts now go out.
+    let startable = (relative == hc_core::bridge::START_PROGRAM_TOPIC)
+        .then(|| {
+            let shadow = state.shadows().shadow(slug);
+            crate::presets::startable_payload(payload, &entry.entity_descriptors(shadow.as_deref()))
+        })
+        .flatten();
+    let payload = startable.as_deref().unwrap_or(payload);
     let verdict =
         hc_core::bridge::handle_set(&mut *shared.lock().await, &device, relative, payload).await;
     match verdict {

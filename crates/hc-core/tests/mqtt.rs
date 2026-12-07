@@ -3230,6 +3230,47 @@ async fn a_start_request_carries_its_options_in_the_same_frame() {
 }
 
 #[tokio::test]
+async fn a_start_request_leaves_out_options_the_programme_only_reports() {
+    // A preset saved under one programme's access can carry an option another programme (or the
+    // same one later) only reports; the appliance answers such a start with a 400. The start goes
+    // out without it.
+    let (profile, mapping, _) = dishwasher();
+    let model = profile.model();
+    let only_reported = |option: &&hc_profile::ProgramOption| {
+        option
+            .access
+            .as_ref()
+            .is_some_and(|access| !access.is_writable() && *access != hc_profile::Access::None)
+    };
+    let (program, key, option_key, option_uid) = model
+        .programs()
+        .values()
+        .find_map(|program| {
+            let declared = program.options.iter().find(only_reported)?;
+            let entity = model.entity(declared.ref_uid)?;
+            Some((
+                program.uid,
+                program.key.clone()?,
+                entity.key.clone()?,
+                entity.uid,
+            ))
+        })
+        .expect("the dishwasher declares an option some programme only reports");
+    let context = hc_core::bridge::SetContext::new(model, &mapping);
+
+    let payload =
+        serde_json::json!({ "program": key, "options": { option_key: "false" } }).to_string();
+    let (verdict, command, _) = press_start(&context, &payload).await;
+    verdict.expect("the start goes out without the read-only option");
+    let command = command.expect("the start reached the transport");
+    assert_eq!(command.target_uid, Some(program));
+    assert!(
+        !command.options.iter().any(|(uid, _)| *uid == option_uid),
+        "an option the programme only reports stays out of the start frame"
+    );
+}
+
+#[tokio::test]
 async fn a_saved_preset_is_announced_as_a_button_on_the_start_topic() {
     let (profile, mapping, _) = dishwasher();
     let bridge = DeviceBridge::new(BASE, device_id());

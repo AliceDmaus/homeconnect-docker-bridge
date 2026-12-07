@@ -640,7 +640,8 @@ pub fn build_start_command(
 
 /// A start that brings its own options: `{"program":"<key>","options":{"<feature key>":"<member or
 /// value>",…}}`, the body a saved preset's button sends. Each option must be one the programme
-/// declares; its value is converted like any other write ([`value_for_write`]). A delayed start
+/// declares; its value is converted like any other write ([`value_for_write`]). One the programme
+/// declares read-only or unavailable is left out rather than refused. A delayed start
 /// set on the appliance still travels along, unless the request names one itself.
 #[derive(Debug, serde::Deserialize)]
 struct StartRequest {
@@ -666,20 +667,37 @@ pub fn build_start_with_options(
     let program = declared_program(model, &request.program)?;
     let mut options = Vec::with_capacity(request.options.len());
     for (key, value) in &request.options {
-        let entity = model
+        let (entity, declared) = model
             .entity_by_key(key)
-            .filter(|entity| {
+            .and_then(|entity| {
                 program
                     .options
                     .iter()
-                    .any(|option| option.ref_uid == entity.uid)
+                    .find(|option| option.ref_uid == entity.uid)
+                    .map(|declared| (entity, declared))
             })
             .ok_or_else(|| {
                 SetError::InvalidPayload(format!("'{key}' is not an option of {}", request.program))
             })?;
+        if !settable_in_programme(declared) {
+            // The appliance answers a start that sets an option it only reports, or one switched
+            // off for this programme, with a 400; a preset saved under another programme's access
+            // may still carry one. Leave it to the appliance's own value.
+            continue;
+        }
         options.push((entity.uid, value_for_write(model, entity, value)?));
     }
     Ok(build_start_with(model, values, program, options))
+}
+
+/// Whether a start may set this option of its programme: not when the programme declares it
+/// read-only or unavailable. An option with no access of its own follows the appliance.
+fn settable_in_programme(declared: &hc_profile::ProgramOption) -> bool {
+    let writable = match &declared.access {
+        None | Some(hc_profile::Access::None) => true,
+        Some(access) => access.is_writable(),
+    };
+    writable && declared.available != Some(false)
 }
 
 /// The start frame for `program` with `options`, plus the appliance's delayed start when it has one

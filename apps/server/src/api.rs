@@ -530,12 +530,20 @@ async fn start_program(
     )
     .map_err(|error| ApiFailure::bad_request(error.to_string()))?;
     let verdict = guarded_write(&state, &slug, &command).await;
-    tracing::info!(
-        device = %slug,
-        resource = %command.resource,
-        allowed = verdict.is_ok(),
-        "programme start at the guard"
-    );
+    match &verdict {
+        Ok(()) => tracing::info!(
+            device = %slug,
+            resource = %command.resource,
+            allowed = true,
+            "programme start at the guard"
+        ),
+        Err(error) => tracing::warn!(
+            device = %slug,
+            resource = %command.resource,
+            %error,
+            "programme start refused"
+        ),
+    }
     Ok(outcome(verdict))
 }
 
@@ -608,18 +616,23 @@ async fn start_preset(
         .presets()
         .get(&slug, &id)
         .ok_or_else(|| ApiFailure::not_found("no such preset"))?;
-    let values = state
-        .shadows()
-        .shadow(&slug)
-        .map(|shadow| shadow.lock().clone());
-    let command = hc_core::bridge::build_start_with_options(
-        &entry.model,
-        values.as_ref(),
-        &crate::presets::start_payload(&preset),
-    )
-    .map_err(|error| ApiFailure::bad_request(error.to_string()))?;
+    let shadow = state.shadows().shadow(&slug);
+    let values = shadow.as_deref().map(|shadow| shadow.lock().clone());
+    let payload = crate::presets::start_payload(&preset);
+    // Only the options the appliance accepts now: it refuses a start that sets one it only reports.
+    let payload =
+        crate::presets::startable_payload(&payload, &entry.entity_descriptors(shadow.as_deref()))
+            .unwrap_or(payload);
+    let command =
+        hc_core::bridge::build_start_with_options(&entry.model, values.as_ref(), &payload)
+            .map_err(|error| ApiFailure::bad_request(error.to_string()))?;
     let verdict = guarded_write(&state, &slug, &command).await;
-    tracing::info!(device = %slug, preset = %id, allowed = verdict.is_ok(), "preset start at the guard");
+    match &verdict {
+        Ok(()) => {
+            tracing::info!(device = %slug, preset = %id, allowed = true, "preset start at the guard");
+        }
+        Err(error) => tracing::warn!(device = %slug, preset = %id, %error, "preset start refused"),
+    }
     Ok(outcome(verdict))
 }
 

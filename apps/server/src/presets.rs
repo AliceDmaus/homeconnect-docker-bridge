@@ -192,6 +192,29 @@ pub fn start_payload(preset: &Preset) -> String {
     serde_json::json!({ "program": preset.program, "options": preset.options }).to_string()
 }
 
+/// `payload` with only the options the appliance accepts now.
+///
+/// Judged by `entities`, the live descriptors: available, and writable by the appliance's current
+/// access word. The appliance answers a start
+/// that sets an option it only reports at the moment with a 400, and a preset keeps the access it
+/// had when it was saved. `None` when `payload` is not a start request with options (a press, a
+/// bare programme key), which then goes out unchanged.
+#[must_use]
+pub fn startable_payload(
+    payload: &str,
+    entities: &[crate::types::EntityDescriptor],
+) -> Option<String> {
+    let mut request: serde_json::Value = serde_json::from_str(payload).ok()?;
+    let options = request.get_mut("options")?.as_object_mut()?;
+    options.retain(|key, _| {
+        entities
+            .iter()
+            .find(|entity| entity.feature_key.as_deref() == Some(key.as_str()))
+            .is_some_and(|entity| entity.available && entity.writable)
+    });
+    Some(request.to_string())
+}
+
 /// A stable, readable id from a preset's name: lower case, ASCII letters and digits, `_` between.
 fn id_for(name: &str) -> String {
     let mut id = String::new();
@@ -220,7 +243,52 @@ fn id_for(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{PresetStore, id_for};
+    use super::{PresetStore, id_for, startable_payload};
+
+    fn descriptor(key: &str, writable: bool) -> crate::types::EntityDescriptor {
+        serde_json::from_value(serde_json::json!({
+            "uid": 1,
+            "feature_key": key,
+            "writable": writable,
+            "options": [],
+            "label": key,
+            "label_source": "derived",
+            "option_labels": {},
+            "prominent": false,
+            "available": true,
+        }))
+        .expect("a descriptor")
+    }
+
+    #[test]
+    fn a_start_keeps_only_the_options_the_appliance_accepts_now() {
+        let entities = [
+            descriptor("Dishcare.Dishwasher.Option.HalfLoad", true),
+            descriptor("Dishcare.Dishwasher.Option.SilenceOnDemand", false),
+        ];
+        let payload = r#"{"program":"Dishcare.Dishwasher.Program.MaxEfficient","options":{"Dishcare.Dishwasher.Option.HalfLoad":"false","Dishcare.Dishwasher.Option.SilenceOnDemand":"false","Gone.Option":"1"}}"#;
+        let started: serde_json::Value =
+            serde_json::from_str(&startable_payload(payload, &entities).expect("a start request"))
+                .expect("JSON");
+        let options = started
+            .get("options")
+            .and_then(serde_json::Value::as_object)
+            .expect("options");
+        assert_eq!(
+            options.keys().collect::<Vec<_>>(),
+            ["Dishcare.Dishwasher.Option.HalfLoad"],
+            "an option the appliance only reports now, or no longer has, stays home"
+        );
+        assert_eq!(
+            started.get("program").and_then(serde_json::Value::as_str),
+            Some("Dishcare.Dishwasher.Program.MaxEfficient")
+        );
+        assert_eq!(
+            startable_payload("PRESS", &entities),
+            None,
+            "a press goes out unchanged"
+        );
+    }
 
     #[test]
     fn ids_come_from_the_name_and_stay_unique() {
