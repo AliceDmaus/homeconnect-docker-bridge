@@ -628,6 +628,18 @@ async fn start_preset(
         .devices()
         .entry(&slug)
         .ok_or_else(|| ApiFailure::not_found("no such device"))?;
+    // Remote start off or the door open: selected with its options, started at the appliance.
+    if let Some(verdict) = crate::presets::select_instead_of_start(&state, &slug, &payload).await {
+        match &verdict {
+            Ok(()) => {
+                tracing::info!(device = %slug, preset = %id, "preset selected; start it at the appliance");
+            }
+            Err(error) => {
+                tracing::warn!(device = %slug, preset = %id, %error, "preset selection incomplete");
+            }
+        }
+        return Ok(outcome(verdict));
+    }
     let shadow = state.shadows().shadow(&slug);
     let values = shadow.as_deref().map(|shadow| shadow.lock().clone());
     // Only the options the appliance accepts now: it refuses a start that sets one it only reports.

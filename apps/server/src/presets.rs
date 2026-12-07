@@ -255,6 +255,113 @@ pub async fn select_for_start(
     Ok(())
 }
 
+/// Whether the appliance reports it would refuse a start now for a reason a selection does not
+/// share: remote start off at the appliance, or its door open.
+fn start_held_back(entities: &[crate::types::EntityDescriptor]) -> bool {
+    let value = |suffix: &str| {
+        entities
+            .iter()
+            .find(|entity| {
+                entity
+                    .feature_key
+                    .as_deref()
+                    .is_some_and(|key| key.ends_with(suffix))
+            })
+            .and_then(|entity| entity.value.as_deref())
+    };
+    if value("Status.RemoteControlStartAllowed") == Some("false") {
+        return true;
+    }
+    let door = value("Status.DoorState").map(|door| door.rsplit('.').next().unwrap_or(door));
+    matches!(door, Some("Open" | "Ajar"))
+}
+
+/// Selects a preset instead of starting it while the appliance holds a start back.
+///
+/// Remote start off or the door open: the programme is selected and its options written one by
+/// one, as the vendor app does, so only the start at the appliance is left.
+///
+/// Runs after [`select_for_start`]. `None` when a start is to be tried instead: the appliance takes
+/// one now, or is a kind where a selection is the start (see [`selecting_only_selects`]).
+pub async fn select_instead_of_start(
+    state: &crate::state::AppState,
+    slug: &str,
+    payload: &str,
+) -> Option<Result<(), hc_core::write::WriteError>> {
+    let entry = state.devices().entry(slug)?;
+    if !selecting_only_selects(&entry.profile.identity().device_type) {
+        return None;
+    }
+    let shadow = state.shadows().shadow(slug);
+    if !start_held_back(&entry.entity_descriptors(shadow.as_deref())) {
+        return None;
+    }
+    Some(write_options(state, slug, &entry, payload).await)
+}
+
+/// Writes the options of `payload` the selected programme takes, each as its own value, skipping
+/// those already set. Every option is tried; the first refusal is returned.
+async fn write_options(
+    state: &crate::state::AppState,
+    slug: &str,
+    entry: &crate::state::DeviceEntry,
+    payload: &str,
+) -> Result<(), hc_core::write::WriteError> {
+    let Some(writer) = state.writers().writer(slug) else {
+        return Ok(());
+    };
+    let shadow = state.shadows().shadow(slug);
+    let request = start_request(entry, shadow.as_deref(), payload);
+    let Some(options) = serde_json::from_str::<serde_json::Value>(&request)
+        .ok()
+        .and_then(|request| request.get("options")?.as_object().cloned())
+    else {
+        return Ok(());
+    };
+    let entities = entry.entity_descriptors(shadow.as_deref());
+    let mut first_refusal = None;
+    for (key, value) in &options {
+        let Some(value) = value.as_str() else {
+            continue;
+        };
+        let Some(entity) = entities
+            .iter()
+            .find(|entity| entity.feature_key.as_deref() == Some(key.as_str()))
+        else {
+            continue;
+        };
+        if entity.value.as_deref() == Some(value) {
+            continue;
+        }
+        let Some(topic) = entry
+            .mapping
+            .entries()
+            .iter()
+            .find(|mapped| u32::from(mapped.uid) == entity.uid)
+            .and_then(|mapped| mapped.command_topic.as_deref())
+        else {
+            continue;
+        };
+        let command = match hc_core::bridge::build_write_command(
+            &entry.model,
+            &entry.mapping,
+            topic,
+            value,
+        ) {
+            Ok(command) => command,
+            Err(error) => {
+                tracing::warn!(device = %slug, option = %key, %error, "preset option not written");
+                continue;
+            }
+        };
+        if let Err(error) = writer.lock().await.write(&command).await {
+            tracing::warn!(device = %slug, option = %key, %error, "preset option refused");
+            first_refusal.get_or_insert(error);
+        }
+    }
+    first_refusal.map_or(Ok(()), Err)
+}
+
 /// The start request to send for `payload` on `entry`: filtered by [`startable_payload`] when the
 /// programme it names is the one the appliance has selected, else unchanged.
 ///
@@ -351,7 +458,31 @@ fn id_for(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{PresetStore, id_for, selecting_only_selects, startable_payload};
+    use super::{PresetStore, id_for, selecting_only_selects, start_held_back, startable_payload};
+
+    fn status(key: &str, value: &str) -> crate::types::EntityDescriptor {
+        let mut entity = descriptor(key, "read");
+        entity.value = Some(value.to_owned());
+        entity
+    }
+
+    #[test]
+    fn a_start_is_held_back_by_remote_start_off_or_an_open_door() {
+        let allowed = status("BSH.Common.Status.RemoteControlStartAllowed", "true");
+        let off = status("BSH.Common.Status.RemoteControlStartAllowed", "false");
+        let open = status(
+            "BSH.Common.Status.DoorState",
+            "BSH.Common.EnumType.DoorState.Open",
+        );
+        let closed = status("BSH.Common.Status.DoorState", "Closed");
+        assert!(start_held_back(&[off, closed.clone()]));
+        assert!(start_held_back(&[allowed.clone(), open]));
+        assert!(!start_held_back(&[allowed, closed]));
+        assert!(
+            !start_held_back(&[]),
+            "an appliance that reports neither is asked"
+        );
+    }
 
     #[test]
     fn only_laundry_and_dishwashers_are_selected_ahead_of_a_start() {

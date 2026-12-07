@@ -222,6 +222,15 @@ pub async fn route_inbound_set(
     {
         return SetRouting::Refused(error.to_string());
     }
+    // Remote start off or the door open: selected with its options, started at the appliance.
+    if relative == hc_core::bridge::START_PROGRAM_TOPIC
+        && let Some(verdict) = crate::presets::select_instead_of_start(state, slug, payload).await
+    {
+        return match verdict {
+            Ok(()) => SetRouting::Accepted,
+            Err(error) => SetRouting::Refused(error.to_string()),
+        };
+    }
     // The selection revises the appliance's description (which options it now takes); the entry
     // read above predates it.
     let entry = if relative == hc_core::bridge::START_PROGRAM_TOPIC {

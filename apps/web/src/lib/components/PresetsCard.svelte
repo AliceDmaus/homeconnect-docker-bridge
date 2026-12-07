@@ -4,8 +4,9 @@
    * the appliance holds now and started in one tap. Each preset is also a button in Home
    * Assistant.
    *
-   * Starting needs remote start allowed at the appliance; the appliance's refusal is shown as it
-   * comes. Deleting asks once more inline, since the viewer refuses browser dialogs.
+   * Starting needs remote start allowed at the appliance. With remote start off or the door open
+   * a tap selects the preset (programme and options) instead, as the vendor app does, and it is
+   * started at the appliance. The appliance's refusal is shown as it comes. Deleting asks once more inline, since the viewer refuses browser dialogs.
    */
   import type { ApiClient } from '$lib/api';
   import type { EntityDescriptor, Preset, ProgramDescriptor } from '$lib/api-types';
@@ -78,11 +79,18 @@
   async function start(preset: Preset): Promise<void> {
     busy = true;
     message = null;
+    // Held back at the appliance: the server selects instead of starting.
+    const selectsOnly = block !== null;
     try {
       const outcome = await api.startPreset(slug, preset.id);
       message =
         outcome.outcome === 'accepted'
-          ? { text: presetText('presets.started', { name: preset.name }), bad: false }
+          ? {
+              text: presetText(selectsOnly ? 'presets.selected' : 'presets.started', {
+                name: preset.name,
+              }),
+              bad: false,
+            }
           : { text: presetText('presets.refused', { reason: outcome.reason }), bad: true };
     } catch (error) {
       message = { text: failure(error), bad: true };
@@ -140,7 +148,7 @@
       <button
         type="button"
         data-testid="preset-start"
-        disabled={busy || block !== null}
+        disabled={busy || block === 'running'}
         title={block === 'running'
           ? presetText('presets.running')
           : block === 'remoteStart'

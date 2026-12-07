@@ -53,6 +53,7 @@ export const enControls = {
   'presets.saved': 'Saved “{name}”.',
   'presets.start': 'Start {name}',
   'presets.started': '“{name}” started.',
+  'presets.selected': '“{name}” selected: start it at the appliance.',
   'presets.refused': 'Not started: {reason}',
   'presets.delete': 'Delete {name}',
   'presets.confirmDelete': 'Delete?',
@@ -81,8 +82,9 @@ export const enControls = {
   'runs.noPriceEntity': 'None, use the fixed price',
   'runs.priceEntityHint':
     'When set, the entity wins (a dynamic tariff, say); ct/kWh is converted to euros.',
-  'presets.remoteStartOff': 'Starting needs remote start: switch it on at the appliance first.',
-  'presets.doorOpen': 'Close the door to start.',
+  'presets.remoteStartOff':
+    'Remote start is off: a tap selects the preset; start it at the appliance.',
+  'presets.doorOpen': 'The door is open: a tap selects the preset; start it at the appliance.',
   'controls.locked':
     'A programme is running: settings are locked until it ends. Stop or pause it on the programme card.',
   'presets.running': 'A programme is running; presets start once it has ended.',

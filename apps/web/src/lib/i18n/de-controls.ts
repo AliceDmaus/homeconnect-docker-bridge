@@ -56,6 +56,7 @@ export const deControls = {
   'presets.saved': '„{name}“ gespeichert.',
   'presets.start': '{name} starten',
   'presets.started': '„{name}“ gestartet.',
+  'presets.selected': '„{name}“ ausgewählt: am Gerät starten.',
   'presets.refused': 'Nicht gestartet: {reason}',
   'presets.delete': '{name} löschen',
   'presets.confirmDelete': 'Löschen?',
@@ -84,8 +85,9 @@ export const deControls = {
   'runs.noPriceEntity': 'Keine, festen Preis verwenden',
   'runs.priceEntityHint':
     'Ist eine Entität gewählt, hat sie Vorrang (z. B. ein dynamischer Tarif); ct/kWh wird in Euro umgerechnet.',
-  'presets.remoteStartOff': 'Zum Starten den Fernstart am Gerät aktivieren.',
-  'presets.doorOpen': 'Zum Starten die Tür schließen.',
+  'presets.remoteStartOff':
+    'Fernstart ist aus: Tippen wählt die Vorlage aus, gestartet wird am Gerät.',
+  'presets.doorOpen': 'Die Tür ist offen: Tippen wählt die Vorlage aus, gestartet wird am Gerät.',
   'controls.locked':
     'Ein Programm läuft: Die Einstellungen sind bis zum Ende gesperrt. Stoppen oder pausieren geht oben in der Programmkarte.',
   'presets.running': 'Gerade läuft ein Programm; Vorlagen starten, sobald es fertig ist.',
