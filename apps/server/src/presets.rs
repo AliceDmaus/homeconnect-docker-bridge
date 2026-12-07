@@ -195,8 +195,8 @@ pub fn start_payload(preset: &Preset) -> String {
 /// `payload` with only the options the appliance accepts now.
 ///
 /// Judged by `entities`, the live descriptors: available, and writable by the appliance's current
-/// access word. The appliance answers a start
-/// that sets an option it only reports at the moment with a 400, and a preset keeps the access it
+/// access word (`writable` only says the feature has a set topic). The appliance answers a start
+/// that sets an option it only reports at the moment with a 400, and a preset keeps the options it
 /// had when it was saved. `None` when `payload` is not a start request with options (a press, a
 /// bare programme key), which then goes out unchanged.
 #[must_use]
@@ -210,7 +210,14 @@ pub fn startable_payload(
         entities
             .iter()
             .find(|entity| entity.feature_key.as_deref() == Some(key.as_str()))
-            .is_some_and(|entity| entity.available && entity.writable)
+            .is_some_and(|entity| {
+                entity.available
+                    && entity.writable
+                    && entity
+                        .access
+                        .as_deref()
+                        .is_none_or(|access| hc_profile::Access::parse(access).is_writable())
+            })
     });
     Some(request.to_string())
 }
@@ -245,11 +252,12 @@ fn id_for(name: &str) -> String {
 mod tests {
     use super::{PresetStore, id_for, startable_payload};
 
-    fn descriptor(key: &str, writable: bool) -> crate::types::EntityDescriptor {
+    fn descriptor(key: &str, access: &str) -> crate::types::EntityDescriptor {
         serde_json::from_value(serde_json::json!({
             "uid": 1,
             "feature_key": key,
-            "writable": writable,
+            "access": access,
+            "writable": true,
             "options": [],
             "label": key,
             "label_source": "derived",
@@ -263,8 +271,8 @@ mod tests {
     #[test]
     fn a_start_keeps_only_the_options_the_appliance_accepts_now() {
         let entities = [
-            descriptor("Dishcare.Dishwasher.Option.HalfLoad", true),
-            descriptor("Dishcare.Dishwasher.Option.SilenceOnDemand", false),
+            descriptor("Dishcare.Dishwasher.Option.HalfLoad", "readWrite"),
+            descriptor("Dishcare.Dishwasher.Option.SilenceOnDemand", "read"),
         ];
         let payload = r#"{"program":"Dishcare.Dishwasher.Program.MaxEfficient","options":{"Dishcare.Dishwasher.Option.HalfLoad":"false","Dishcare.Dishwasher.Option.SilenceOnDemand":"false","Gone.Option":"1"}}"#;
         let started: serde_json::Value =
