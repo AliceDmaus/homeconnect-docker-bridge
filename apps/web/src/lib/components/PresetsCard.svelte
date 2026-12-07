@@ -10,7 +10,7 @@
    */
   import type { ApiClient } from '$lib/api';
   import type { EntityDescriptor, Preset, ProgramDescriptor } from '$lib/api-types';
-  import { memberName } from '$lib/controls';
+  import { memberName, writableNow } from '$lib/controls';
   import { startBlock } from '$lib/programme';
   import { presetText } from '$lib/presets';
   import { Play, Plus, Star, X } from '$lib/icons';
@@ -43,6 +43,21 @@
   const canSave = $derived(selected !== null && selected !== '0' && name.trim() !== '');
   /** Why the appliance would refuse a start now: remote start off, or the door open. */
   const block = $derived(startBlock(entities));
+  /**
+   * Whether the appliance takes no programme at all now: a washer switched off reports its
+   * selection read-only, and is reached again once remote start is on at the appliance.
+   */
+  const unreachable = $derived.by(() => {
+    const selection = entities.find(
+      (entity) => entity.feature_key?.endsWith('Root.SelectedProgram') === true,
+    );
+    return (
+      selection !== undefined &&
+      selection.access !== null &&
+      selection.access !== undefined &&
+      !writableNow(selection)
+    );
+  });
 
   async function load(): Promise<void> {
     try {
@@ -77,6 +92,10 @@
   }
 
   async function start(preset: Preset): Promise<void> {
+    if (unreachable) {
+      message = { text: presetText('presets.remoteStartNeeded'), bad: true };
+      return;
+    }
     busy = true;
     message = null;
     // Held back at the appliance: the server selects instead of starting.
@@ -149,13 +168,15 @@
         type="button"
         data-testid="preset-start"
         disabled={busy || block === 'running'}
-        title={block === 'running'
-          ? presetText('presets.running')
-          : block === 'remoteStart'
-            ? presetText('presets.remoteStartOff')
-            : block === 'doorOpen'
-              ? presetText('presets.doorOpen')
-              : undefined}
+        title={unreachable
+          ? presetText('presets.remoteStartNeeded')
+          : block === 'running'
+            ? presetText('presets.running')
+            : block === 'remoteStart'
+              ? presetText('presets.remoteStartOff')
+              : block === 'doorOpen'
+                ? presetText('presets.doorOpen')
+                : undefined}
         onclick={() => void start(preset)}
         aria-label={presetText('presets.start', { name: preset.name })}
         class="press bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-full disabled:opacity-60"

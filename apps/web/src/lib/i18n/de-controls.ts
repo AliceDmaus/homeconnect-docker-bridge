@@ -57,6 +57,7 @@ export const deControls = {
   'presets.start': '{name} starten',
   'presets.started': '„{name}“ gestartet.',
   'presets.selected': '„{name}“ ausgewählt: am Gerät starten.',
+  'presets.remoteStartNeeded': 'Fernstart ist aus: bitte am Gerät aktivieren.',
   'presets.refused': 'Nicht gestartet: {reason}',
   'presets.delete': '{name} löschen',
   'presets.confirmDelete': 'Löschen?',

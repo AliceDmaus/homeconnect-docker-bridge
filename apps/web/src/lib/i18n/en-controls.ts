@@ -54,6 +54,7 @@ export const enControls = {
   'presets.start': 'Start {name}',
   'presets.started': '“{name}” started.',
   'presets.selected': '“{name}” selected: start it at the appliance.',
+  'presets.remoteStartNeeded': 'Remote start is off: switch it on at the appliance.',
   'presets.refused': 'Not started: {reason}',
   'presets.delete': 'Delete {name}',
   'presets.confirmDelete': 'Delete?',

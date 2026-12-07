@@ -237,7 +237,7 @@ pub async fn select_for_start(
     let shadow = state.shadows().shadow(slug);
     if !selection_open(&entry.entity_descriptors(shadow.as_deref())) {
         return Err(hc_core::write::WriteError::NotNow(
-            "switch the appliance on first: it takes no programme while it is off".to_owned(),
+            "remote start is off: switch it on at the appliance".to_owned(),
         ));
     }
     let command = hc_core::bridge::build_select_only_command(&entry.model, &entry.live, &program)
