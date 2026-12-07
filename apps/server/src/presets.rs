@@ -207,7 +207,8 @@ const OPTIONS_SETTLE: Duration = Duration::from_millis(800);
 /// [`startable_payload`] can only judge a preset's options once its programme is the selected one:
 /// a Max Efficient preset pressed while Intensive is selected would otherwise be judged by
 /// Intensive's options. Nothing is selected on an appliance where a selection starts the programme
-/// (see [`hc_core::bridge::build_select_only_command`]), nor for a payload that names no programme.
+/// (see [`hc_core::bridge::build_select_only_command`] and [`selecting_only_selects`]), nor for a
+/// payload that names no programme.
 ///
 /// # Errors
 ///
@@ -231,7 +232,13 @@ pub async fn select_for_start(
     if selected().as_deref() == Some(program.as_str()) {
         return Ok(());
     }
-    let Some(command) = hc_core::bridge::build_select_only_command(&entry.model, &program) else {
+    let command = hc_core::bridge::build_select_only_command(&entry.model, &entry.live, &program)
+        .or_else(|| {
+            selecting_only_selects(&entry.profile.identity().device_type)
+                .then(|| hc_core::bridge::build_select_command(&entry.model, &program).ok())
+                .flatten()
+        });
+    let Some(command) = command else {
         return Ok(());
     };
     writer.lock().await.write(&command).await?;
@@ -270,6 +277,19 @@ pub fn start_request(
         }
         _ => payload.to_owned(),
     }
+}
+
+/// Whether a selection on this kind of appliance only selects, whatever its profile says.
+///
+/// A washer declares `<activeProgram>` read until remote start is on, like a hob, yet a programme
+/// can be chosen on it (as in the vendor app) with the door open and remote start off; on a hob or
+/// an oven the selection is the start. Only the kinds known to select apart are listed, so an
+/// unknown appliance is never started by a selection.
+fn selecting_only_selects(device_type: &str) -> bool {
+    matches!(
+        device_type.to_ascii_lowercase().as_str(),
+        "dishwasher" | "washer" | "washingmachine" | "dryer" | "washerdryer"
+    )
 }
 
 /// `payload` with only the options the appliance accepts now.
@@ -330,7 +350,20 @@ fn id_for(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{PresetStore, id_for, startable_payload};
+    use super::{PresetStore, id_for, selecting_only_selects, startable_payload};
+
+    #[test]
+    fn only_laundry_and_dishwashers_are_selected_ahead_of_a_start() {
+        for kind in ["Dishwasher", "Washer", "Dryer", "WasherDryer"] {
+            assert!(selecting_only_selects(kind), "{kind} selects apart");
+        }
+        for kind in ["Hob", "Oven", "CookProcessor", "CoffeeMaker", ""] {
+            assert!(
+                !selecting_only_selects(kind),
+                "{kind} could start on a selection"
+            );
+        }
+    }
 
     fn descriptor(key: &str, access: &str) -> crate::types::EntityDescriptor {
         serde_json::from_value(serde_json::json!({

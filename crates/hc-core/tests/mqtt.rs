@@ -3274,6 +3274,7 @@ async fn a_start_request_leaves_out_options_the_programme_only_reports() {
 fn a_preset_selects_its_programme_first_only_where_selecting_does_not_start_it() {
     // The dishwasher starts through its own activeProgram, so selecting first is harmless and lets
     // it report the preset programme's options; on a hob a selection is already the start.
+    let none_yet = hc_core::mapping::LiveDescriptions::default();
     let dishwasher = fixture_profile("dishwasher-tls.zip");
     let model = dishwasher.model();
     let program = model
@@ -3281,12 +3282,12 @@ fn a_preset_selects_its_programme_first_only_where_selecting_does_not_start_it()
         .values()
         .find_map(|program| program.key.clone())
         .expect("a declared programme");
-    let command = hc_core::bridge::build_select_only_command(model, &program)
+    let command = hc_core::bridge::build_select_only_command(model, &none_yet, &program)
         .expect("the dishwasher selects without starting");
     assert_eq!(command.resource, "/ro/selectedProgram");
     assert!(command.options.is_empty(), "a selection sets no options");
     assert!(
-        hc_core::bridge::build_select_only_command(model, "No.Such.Program").is_none(),
+        hc_core::bridge::build_select_only_command(model, &none_yet, "No.Such.Program").is_none(),
         "an undeclared programme is not selected"
     );
 
@@ -3298,8 +3299,56 @@ fn a_preset_selects_its_programme_first_only_where_selecting_does_not_start_it()
         .find_map(|program| program.key.clone())
         .expect("a declared programme");
     assert!(
-        hc_core::bridge::build_select_only_command(model, &program).is_none(),
+        hc_core::bridge::build_select_only_command(model, &none_yet, &program).is_none(),
         "on a hob selecting starts, so a preset start does not select first"
+    );
+}
+
+#[test]
+fn a_start_takes_the_active_programme_path_once_the_appliance_opens_it() {
+    // A washer declares activeProgram read and opens it once remote start is on; a start on
+    // selectedProgram is refused from then on. The profile here declares it read too.
+    let hob = fixture_profile("hob-aes.zip");
+    let model = hob.model();
+    let program = model
+        .programs()
+        .values()
+        .next()
+        .expect("a declared programme");
+    let active = model
+        .entities()
+        .values()
+        .find(|entity| matches!(entity.kind, hc_profile::EntityKind::ActiveProgram))
+        .expect("an activeProgram pointer");
+    let start = hc_core::write::start_command(model, program.uid, Vec::new());
+    assert_eq!(
+        start.resource, "/ro/selectedProgram",
+        "premise: the profile starts by selecting"
+    );
+
+    let mut live = hc_core::mapping::LiveDescriptions::default();
+    let unchanged = hc_core::write::on_current_start_path(start.clone(), model, &live);
+    assert_eq!(
+        unchanged.resource, "/ro/selectedProgram",
+        "nothing opened yet"
+    );
+
+    live.absorb(&hc_proto::ValueUpdate {
+        uid: u64::from(active.uid),
+        value: None,
+        description: hc_proto::DescriptionUpdate {
+            access: Some("readWrite".to_owned()),
+            ..hc_proto::DescriptionUpdate::default()
+        },
+    });
+    let opened = hc_core::write::on_current_start_path(start, model, &live);
+    assert_eq!(opened.resource, "/ro/activeProgram");
+    assert_eq!(opened.target_uid, Some(program.uid));
+    assert!(opened.validate);
+    let key = program.key.clone().expect("a keyed programme");
+    assert!(
+        hc_core::bridge::build_select_only_command(model, &live, &key).is_some(),
+        "with the start path open, a preset may select first"
     );
 }
 

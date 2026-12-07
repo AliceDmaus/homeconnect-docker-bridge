@@ -565,13 +565,29 @@ pub fn stop_program_command(model: &EntityModel) -> WriteCommand {
 /// programme's options before a start that sets them.
 ///
 /// `None` where a selection would itself start the programme (a hob, an oven: see
-/// [`crate::write::starts_through_active_program`]), or where `program` is not declared.
+/// [`crate::write::starts_through_active_program_now`]), or where `program` is not declared.
 #[must_use]
-pub fn build_select_only_command(model: &EntityModel, program: &str) -> Option<WriteCommand> {
-    if !crate::write::starts_through_active_program(model) {
+pub fn build_select_only_command(
+    model: &EntityModel,
+    live: &crate::mapping::LiveDescriptions,
+    program: &str,
+) -> Option<WriteCommand> {
+    if !crate::write::starts_through_active_program_now(model, live) {
         return None;
     }
     select_program_command(model, program).ok()
+}
+
+/// The command that selects `program` (a dotted key) on `/ro/selectedProgram`, with no options.
+///
+/// What that does is the appliance's business: on a dishwasher or washer it selects, on a hob or
+/// an oven it starts. [`build_select_only_command`] gives it only where it is known to select.
+///
+/// # Errors
+///
+/// [`SetError::InvalidPayload`] when `program` names no declared programme.
+pub fn build_select_command(model: &EntityModel, program: &str) -> Result<WriteCommand, SetError> {
+    select_program_command(model, program)
 }
 
 /// The command a programme selection becomes: a programme frame on `/ro/selectedProgram`.
@@ -777,10 +793,14 @@ pub async fn handle_set<T: WriteTransport>(
     // the appliance's own member first. A payload that is already a declared member is never
     // reinterpreted (see `PresentedEntity::raw_member`).
     let command = if relative_set_topic == START_PROGRAM_TOPIC {
-        if payload.trim_start().starts_with('{') {
+        let start = if payload.trim_start().starts_with('{') {
             build_start_with_options(device.model, device.values, payload)?
         } else {
             build_start_command(device.model, device.values, named_programme(payload))?
+        };
+        match device.live {
+            Some(live) => crate::write::on_current_start_path(start, device.model, live),
+            None => start,
         }
     } else {
         let resolved =
@@ -808,6 +828,9 @@ pub struct SetContext<'a> {
     /// The appliance's current values, which the start control reads its programme from. `None`
     /// refuses a start rather than guessing a programme.
     pub values: Option<&'a crate::shadow::Shadow>,
+    /// The appliance's runtime revisions of its description, which can open the start path through
+    /// `<activeProgram>` (a washer with remote start on). `None` goes by the profile alone.
+    pub live: Option<&'a crate::mapping::LiveDescriptions>,
 }
 
 impl<'a> SetContext<'a> {
@@ -819,6 +842,16 @@ impl<'a> SetContext<'a> {
             mapping,
             names: &crate::discovery::DerivedNames,
             values: None,
+            live: None,
+        }
+    }
+
+    /// The same context, starting on the path the appliance's runtime revisions open.
+    #[must_use]
+    pub const fn with_live(self, live: &'a crate::mapping::LiveDescriptions) -> Self {
+        Self {
+            live: Some(live),
+            ..self
         }
     }
 

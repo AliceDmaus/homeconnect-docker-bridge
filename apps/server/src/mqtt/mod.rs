@@ -227,8 +227,9 @@ pub async fn route_inbound_set(
         .then(|| state.shadows().shadow(slug))
         .flatten()
         .map(|shadow| shadow.lock().clone());
-    let mut device =
-        hc_core::bridge::SetContext::new(&entry.model, &entry.mapping).with_names(&names);
+    let mut device = hc_core::bridge::SetContext::new(&entry.model, &entry.mapping)
+        .with_names(&names)
+        .with_live(&entry.live);
     if let Some(values) = &values {
         device = device.with_values(values);
     }

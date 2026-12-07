@@ -184,6 +184,40 @@ pub fn starts_through_active_program(model: &EntityModel) -> bool {
         .is_some_and(|access| access.is_writable() || matches!(access, Access::None))
 }
 
+/// Whether this appliance starts through `<activeProgram>` now: its profile says so
+/// ([`starts_through_active_program`]), or it has opened that path at runtime.
+///
+/// A washer declares `<activeProgram>` read and makes it writable once remote start is on; from
+/// then on a start on `/ro/selectedProgram` is refused, and one on `/ro/activeProgram` is the way.
+#[must_use]
+pub fn starts_through_active_program_now(
+    model: &EntityModel,
+    live: &crate::mapping::LiveDescriptions,
+) -> bool {
+    starts_through_active_program(model) || live.opened_active_program(model)
+}
+
+/// `command`, a programme start, sent through `/ro/activeProgram` when the appliance starts there
+/// now (see [`starts_through_active_program_now`]); every other command unchanged.
+#[must_use]
+pub fn on_current_start_path(
+    command: WriteCommand,
+    model: &EntityModel,
+    live: &crate::mapping::LiveDescriptions,
+) -> WriteCommand {
+    let is_start = command.resource == crate::bridge::SELECTED_PROGRAM_RESOURCE
+        && command.target_uid.is_some();
+    if is_start && starts_through_active_program_now(model, live) {
+        WriteCommand {
+            resource: crate::bridge::ACTIVE_PROGRAM_RESOURCE.to_owned(),
+            validate: true,
+            ..command
+        }
+    } else {
+        command
+    }
+}
+
 /// The byte transport a write is handed to: a real device connection or a test fake.
 #[async_trait]
 pub trait WriteTransport: Send {

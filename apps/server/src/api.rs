@@ -529,6 +529,7 @@ async fn start_program(
         request.program.as_deref(),
     )
     .map_err(|error| ApiFailure::bad_request(error.to_string()))?;
+    let command = hc_core::write::on_current_start_path(command, &entry.model, &entry.live);
     let verdict = guarded_write(&state, &slug, &command).await;
     match &verdict {
         Ok(()) => tracing::info!(
@@ -629,6 +630,7 @@ async fn start_preset(
     let command =
         hc_core::bridge::build_start_with_options(&entry.model, values.as_ref(), &payload)
             .map_err(|error| ApiFailure::bad_request(error.to_string()))?;
+    let command = hc_core::write::on_current_start_path(command, &entry.model, &entry.live);
     let verdict = guarded_write(&state, &slug, &command).await;
     match &verdict {
         Ok(()) => {

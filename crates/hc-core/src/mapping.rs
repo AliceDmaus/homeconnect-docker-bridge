@@ -819,6 +819,17 @@ pub struct LiveDescriptions {
 }
 
 impl LiveDescriptions {
+    /// Whether the appliance has made its `<activeProgram>` writable at some point of this
+    /// connection, as a washer does once remote start is on.
+    #[must_use]
+    pub fn opened_active_program(&self, model: &EntityModel) -> bool {
+        model
+            .entities()
+            .values()
+            .find(|entity| matches!(entity.kind, EntityKind::ActiveProgram))
+            .is_some_and(|entity| self.ever_writable.contains(&entity.uid))
+    }
+
     /// Whether the appliance has revised anything yet.
     #[must_use]
     pub fn is_empty(&self) -> bool {
