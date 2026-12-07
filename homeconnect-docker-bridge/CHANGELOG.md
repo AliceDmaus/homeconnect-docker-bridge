@@ -1,7 +1,8 @@
-# 0.4.1-beta.26
+# 0.4.1-beta.27
 
-Pre-release built from `f759e00`. Changes since the first commit:
+Pre-release built from `8e40c35`. Changes since the first commit:
 
+- fix(presets): Fernstart-Hinweis statt englischer Ablehnung, wenn das Gerät aus ist
 - feat(web): im Lauf bleiben auch Geräte-Einstellungen bedienbar, die das Gerät annimmt
 - feat(web): im Lauf bleiben Optionen bedienbar, die das Gerät gerade annimmt
 - fix(presets): ausgeschalteter Waschtrockner meldet 'erst einschalten' statt 400
