@@ -3,6 +3,9 @@
    * The appliance's own settings an operator reaches for, one card per kind: modes (a fridge's
    * super cooling, eco, vacation and sabbath modes), other switches (a child lock), lighting with
    * its brightness, and temperature setpoints.
+   *
+   * While a programme runs, only the settings the appliance reports writable now stay live: a
+   * washer's child lock goes on and off mid-run.
    */
   import type { EntityDescriptor } from '$lib/api-types';
   import {
@@ -12,6 +15,7 @@
     setpoints,
     settingSwitches,
     stepNumber,
+    writableNow,
   } from '$lib/controls';
   import { enter } from '$lib/motion';
   import Stepper from './Stepper.svelte';
@@ -19,11 +23,13 @@
   const {
     entities,
     busy,
+    running = false,
     send,
     index = 0,
   }: {
     entities: EntityDescriptor[];
     busy: boolean;
+    running?: boolean;
     send: (entity: EntityDescriptor, value: string, shown?: string) => void;
     index?: number;
   } = $props();
@@ -35,6 +41,11 @@
 
   /** Brightness moves in tens, as on the appliance's own panel. */
   const LEVEL_STEP = 10;
+
+  /** Whether `setting` is held: a write is in flight, or a programme runs and it is not open now. */
+  function held(setting: EntityDescriptor): boolean {
+    return busy || (running && !writableNow(setting));
+  }
 
   function withUnit(value: string | null, unit: string | null): string {
     return value === null ? '—' : `${value} ${unit ?? ''}`.trim();
@@ -52,7 +63,7 @@
     data-testid={testid}
     data-key={option.feature_key}
     aria-pressed={on}
-    disabled={busy}
+    disabled={held(option)}
     onclick={() =>
       send(
         option,
@@ -106,7 +117,7 @@
         shown={withUnit(level.value, level.unit)}
         down={stepNumber(stepped, -1)}
         up={stepNumber(stepped, 1)}
-        {busy}
+        busy={held(level)}
         onstep={(value) => send(level, value, withUnit(value, level.unit))}
         testid="light-level"
       />
@@ -123,7 +134,7 @@
         shown={withUnit(setpoint.value, setpoint.unit)}
         down={stepNumber(setpoint, -1)}
         up={stepNumber(setpoint, 1)}
-        {busy}
+        busy={held(setpoint)}
         onstep={(value) => send(setpoint, value, withUnit(value, setpoint.unit))}
         testid="setpoint-step"
       />

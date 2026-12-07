@@ -86,7 +86,7 @@
   {#if time !== null}
     <TimeCard control={time} busy={locked} {send} index={index + 2} />
   {/if}
-  <SettingsCards {entities} busy={locked} {send} index={index + 2} />
+  <SettingsCards {entities} busy={gate.busy} {running} {send} index={index + 2} />
   {#if !running}
     <QuickActions {entities} {slug} {role} {write} index={index + 3} />
   {/if}

@@ -86,7 +86,7 @@ export const enControls = {
     'Remote start is off: a tap selects the preset; start it at the appliance.',
   'presets.doorOpen': 'The door is open: a tap selects the preset; start it at the appliance.',
   'controls.locked':
-    'A programme is running: settings are locked until it ends, except options the appliance takes mid-run (such as silence on demand). Stop or pause it on the programme card.',
+    'A programme is running: settings are locked until it ends, except what the appliance takes mid-run (such as silence on demand or the child lock). Pause it (to add laundry) or stop it on the programme card.',
   'presets.running': 'A programme is running; presets start once it has ended.',
   'controls.standby': 'Standby',
 } as const;
