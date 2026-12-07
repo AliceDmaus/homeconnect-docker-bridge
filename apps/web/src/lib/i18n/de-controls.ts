@@ -89,7 +89,7 @@ export const deControls = {
     'Fernstart ist aus: Tippen wählt die Vorlage aus, gestartet wird am Gerät.',
   'presets.doorOpen': 'Die Tür ist offen: Tippen wählt die Vorlage aus, gestartet wird am Gerät.',
   'controls.locked':
-    'Ein Programm läuft: Die Einstellungen sind bis zum Ende gesperrt. Stoppen oder pausieren geht oben in der Programmkarte.',
+    'Ein Programm läuft: Die Einstellungen sind bis zum Ende gesperrt, bis auf Optionen, die das Gerät im Lauf annimmt (etwa „jetzt leise“). Stoppen oder pausieren geht oben in der Programmkarte.',
   'presets.running': 'Gerade läuft ein Programm; Vorlagen starten, sobald es fertig ist.',
   'controls.standby': 'Standby',
 } satisfies Record<keyof typeof enControls, string>;

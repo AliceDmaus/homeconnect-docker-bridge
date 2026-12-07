@@ -10,6 +10,7 @@ import {
   programmeOptions,
   stepMember,
   stepNumber,
+  writableNow,
 } from './controls';
 import { offeredProgrammes, programmeSections } from './programme';
 
@@ -243,5 +244,15 @@ describe('relativeForClock', () => {
   it('shows the clock a relative value points at', () => {
     expect(clockForRelative('5400', now)).toBe('16:30');
     expect(clockForRelative(null, now)).toBe('');
+  });
+});
+
+describe('writableNow', () => {
+  it('opens only what the appliance reports writable now', () => {
+    expect(writableNow({ access: 'readWrite', writable: true })).toBe(true);
+    expect(writableNow({ access: 'READWRITE', writable: true })).toBe(true);
+    expect(writableNow({ access: 'read', writable: true })).toBe(false);
+    expect(writableNow({ access: null, writable: true })).toBe(false);
+    expect(writableNow({ access: 'readWrite', writable: false })).toBe(false);
   });
 });

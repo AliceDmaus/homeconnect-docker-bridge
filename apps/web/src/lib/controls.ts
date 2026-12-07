@@ -223,6 +223,15 @@ export function loadRecommendation(entities: readonly EntityDescriptor[]): numbe
   return Number.isFinite(grams) && grams > 0 ? grams / 1000 : null;
 }
 
+/**
+ * Whether the appliance takes a write to `entity` now, by the access word it reports: what stays
+ * open while a programme runs ("silence on demand" on a dishwasher).
+ */
+export function writableNow(entity: Pick<EntityDescriptor, 'access' | 'writable'>): boolean {
+  const access = entity.access?.toLowerCase();
+  return entity.writable && (access === 'readwrite' || access === 'writeonly');
+}
+
 /** Whether a programme runs (or is paused, or waits for its delayed start): settings are locked. */
 export function programmeRunning(entities: readonly EntityDescriptor[]): boolean {
   return programmeRuns(

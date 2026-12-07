@@ -45,7 +45,10 @@
   const power = $derived(powerOffered(role) ? powerControl(entities) : null);
   const time = $derived(timeControl(entities));
   const off = $derived(power !== null && !power.on);
-  /** While a programme runs, only stop and pause (on the programme card) are offered. */
+  /**
+   * While a programme runs, stop and pause (on the programme card) are offered, and the options
+   * the appliance opens mid-run; everything else is locked.
+   */
   const running = $derived(programmeRunning(entities));
   const locked = $derived(gate.busy || running);
 
@@ -78,7 +81,7 @@
 
 <!-- Switched off: only the power card; nothing else can be set until it is on. -->
 {#if !off}
-  <ProgrammeOptionsCard {entities} busy={locked} {send} index={index + 1} />
+  <ProgrammeOptionsCard {entities} busy={gate.busy} {running} {send} index={index + 1} />
   <DosingCard {entities} busy={locked} {send} index={index + 2} />
   {#if time !== null}
     <TimeCard control={time} busy={locked} {send} index={index + 2} />

@@ -3,6 +3,9 @@
    * The selected programme's options, laid out like the Home Connect app: the recommended load,
    * two or three choices side by side, temperature and spin speed with − and +, on/off options as
    * buttons, and "Advanced" with switch-and-pick options and the rest stepped.
+   *
+   * While a programme runs, only the options the appliance reports writable now stay live: a
+   * dishwasher takes "silence on demand" or VarioSpeed mid-run, and nothing else.
    */
   import type { EntityDescriptor } from '$lib/api-types';
   import {
@@ -11,6 +14,7 @@
     memberName,
     programmeOptions,
     stepMember,
+    writableNow,
   } from '$lib/controls';
   import { enter } from '$lib/motion';
   import AdvancedOption from './AdvancedOption.svelte';
@@ -19,11 +23,13 @@
   const {
     entities,
     busy,
+    running = false,
     send,
     index = 0,
   }: {
     entities: EntityDescriptor[];
     busy: boolean;
+    running?: boolean;
     send: (entity: EntityDescriptor, value: string, shown?: string) => void;
     index?: number;
   } = $props();
@@ -38,6 +44,11 @@
       options.more.length >
       0 || load !== null,
   );
+
+  /** Whether `option` is held: a write is in flight, or a programme runs and it is not open now. */
+  function held(option: EntityDescriptor): boolean {
+    return busy || (running && !writableNow(option));
+  }
 
   function memberText(entity: EntityDescriptor): string {
     return entity.value === null ? '—' : memberName(entity, entity.value);
@@ -55,7 +66,7 @@
     data-testid={testid}
     data-key={option.feature_key}
     aria-pressed={on}
-    disabled={busy}
+    disabled={held(option)}
     onclick={() =>
       send(
         option,
@@ -92,7 +103,7 @@
               data-testid="programme-option-value"
               data-value={member}
               aria-pressed={chosen}
-              disabled={busy || chosen}
+              disabled={held(option) || chosen}
               onclick={() => send(option, member)}
               class={`${CHIP} ${
                 chosen
@@ -113,7 +124,7 @@
         shown={memberText(option)}
         down={stepMember(option, -1)}
         up={stepMember(option, 1)}
-        {busy}
+        busy={held(option)}
         onstep={(value) => send(option, value)}
         testid="programme-option-step"
       />
@@ -134,7 +145,7 @@
       <div class="flex flex-col gap-3">
         <span class="text-lg font-semibold tracking-tight">{controlText('controls.more')}</span>
         {#each options.switched as option (option.uid)}
-          <AdvancedOption {option} {busy} {send} />
+          <AdvancedOption {option} busy={held(option)} {send} />
         {/each}
         {#each options.more as option (option.uid)}
           <Stepper
@@ -142,7 +153,7 @@
             shown={memberText(option)}
             down={stepMember(option, -1)}
             up={stepMember(option, 1)}
-            {busy}
+            busy={held(option)}
             onstep={(value) => send(option, value)}
             testid="programme-option-more"
           />
