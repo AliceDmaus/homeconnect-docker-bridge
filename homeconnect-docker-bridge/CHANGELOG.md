@@ -1,7 +1,9 @@
-# 0.4.1-beta.28
+# 0.4.1-beta.29
 
-Pre-release built from `745bbcc`. Changes since the first commit:
+Pre-release built from `91a68e1`. Changes since the first commit:
 
+- feat(runs): einzelne Läufe im Verlauf löschen
+- fix(runs): nur Integral-Helfer als Energiezähler zur Auswahl
 - fix(presets): Waschtrockner startet einen Favoriten in Schritten statt mit 400
 - fix(presets): Fernstart-Hinweis statt englischer Ablehnung, wenn das Gerät aus ist
 - feat(web): im Lauf bleiben auch Geräte-Einstellungen bedienbar, die das Gerät annimmt
