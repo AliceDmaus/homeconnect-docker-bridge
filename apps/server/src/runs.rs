@@ -212,6 +212,26 @@ impl RunStore {
         runs
     }
 
+    /// Removes the recorded run that started at `started_ms`. `false` when there is none.
+    ///
+    /// # Errors
+    ///
+    /// The file could not be written; the run is gone from memory all the same.
+    pub fn remove(&self, slug: &str, started_ms: u64) -> std::io::Result<bool> {
+        let mut file = self.file.lock();
+        let Some(list) = file.runs.get_mut(slug) else {
+            return Ok(false);
+        };
+        let before = list.len();
+        list.retain(|run| run.started_ms != started_ms);
+        if list.len() == before {
+            return Ok(false);
+        }
+        let saved = self.persist(&file);
+        drop(file);
+        saved.map(|()| true)
+    }
+
     /// Whether a run is open on this appliance.
     #[must_use]
     pub fn is_open(&self, slug: &str) -> bool {
@@ -650,6 +670,26 @@ mod tests {
         assert_eq!(stored.cost, Some(0.34));
         assert_eq!(stored.detergent_ml, Some(70.0));
         assert_eq!(stored.softener_ml, None);
+    }
+
+    #[test]
+    fn a_run_can_be_removed_alone() {
+        let store = RunStore::in_memory();
+        for started in [1, 2] {
+            open(&store, "washer", started);
+            store
+                .close("washer", end(started + 1, true))
+                .expect("closed");
+        }
+        assert!(store.remove("washer", 1).expect("removed"));
+        let left: Vec<_> = store
+            .runs("washer")
+            .iter()
+            .map(|run| run.started_ms)
+            .collect();
+        assert_eq!(left, [2]);
+        assert!(!store.remove("washer", 1).expect("nothing to remove"));
+        assert!(!store.remove("dryer", 2).expect("no such appliance"));
     }
 
     #[test]

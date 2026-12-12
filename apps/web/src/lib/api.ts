@@ -125,6 +125,8 @@ export interface ApiClient {
   startPreset(slug: string, id: string): Promise<WriteOutcome>;
   /** The appliance's recorded runs, newest first. */
   runs(slug: string): Promise<Run[]>;
+  /** Forgets one recorded run, by when it started. */
+  deleteRun(slug: string, startedMs: number): Promise<void>;
   /** Which Home Assistant meter belongs to which appliance, and where the price is. */
   consumption(): Promise<ConsumptionSettings>;
   /** The energy meters and per-kWh prices Home Assistant has, to choose from. */

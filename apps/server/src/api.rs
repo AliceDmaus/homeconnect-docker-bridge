@@ -49,6 +49,10 @@ pub fn app(state: AppState) -> Router {
         .route("/api/devices/{slug}/presets/{id}/start", post(start_preset))
         .route("/api/devices/{slug}/runs", get(list_runs))
         .route(
+            "/api/devices/{slug}/runs/{started_ms}",
+            axum::routing::delete(delete_run),
+        )
+        .route(
             "/api/consumption",
             get(consumption_settings).put(save_consumption_settings),
         )
@@ -660,6 +664,18 @@ async fn start_preset(
         Err(error) => tracing::warn!(device = %slug, preset = %id, %error, "preset start refused"),
     }
     Ok(outcome(verdict))
+}
+
+/// `DELETE /api/devices/{slug}/runs/{started_ms}` — forgets one recorded run (a test, a mistake).
+async fn delete_run(
+    State(state): State<AppState>,
+    Path((slug, started_ms)): Path<(String, u64)>,
+) -> Result<StatusCode, ApiFailure> {
+    match state.runs().remove(&slug, started_ms) {
+        Ok(true) => Ok(StatusCode::OK),
+        Ok(false) => Err(ApiFailure::not_found("no such run")),
+        Err(error) => Err(ApiFailure::internal(error.to_string())),
+    }
 }
 
 /// `GET /api/devices/{slug}/runs` — the appliance's recorded runs, newest first.

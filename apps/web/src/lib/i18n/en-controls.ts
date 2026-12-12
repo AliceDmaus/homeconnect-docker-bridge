@@ -72,6 +72,8 @@ export const enControls = {
     'For every appliance that runs programmes, an integral helper over the power of the plug it hangs on (in Home Assistant: Helpers → Integral, left method, prefix k); then the price per kWh. Every run then shows its energy and cost.',
   'runs.priceEntity': 'Or take the price from an entity',
   'runs.meterFor': 'Energy meter: {name}',
+  'runs.delete': 'Remove {name} from the history',
+  'runs.confirmDelete': 'Delete?',
   'runs.save': 'Save',
   'runs.settingsSaved': 'Saved. Applies from the next run.',
   'runs.devicesHeading': 'Appliances',

@@ -4,10 +4,11 @@
    * how long, the energy the meter counted and what it cost, and on a washer what it dosed.
    *
    * Refetched when the operation state changes, since a run is recorded when a programme ends.
+   * A single run can be removed (a test run, a wrong one) after a second tap.
    */
   import type { ApiClient } from '$lib/api';
   import type { EntityDescriptor, ProgramDescriptor, Run } from '$lib/api-types';
-  import { History } from '$lib/icons';
+  import { History, X } from '$lib/icons';
   import { enter } from '$lib/motion';
   import { costText, kwhText, monthTotals, runDuration, runText, whenText } from '$lib/runs';
 
@@ -18,7 +19,7 @@
     programs,
     index = 0,
   }: {
-    api: Pick<ApiClient, 'runs' | 'consumption'>;
+    api: Pick<ApiClient, 'runs' | 'deleteRun' | 'consumption'>;
     slug: string;
     entities: EntityDescriptor[];
     programs: ProgramDescriptor[];
@@ -30,6 +31,10 @@
 
   let runs = $state<Run[]>([]);
   let metered = $state(true);
+  /** The run whose removal waits for the second tap. */
+  let confirming = $state<number | null>(null);
+  let busy = $state(false);
+  let message = $state<string | null>(null);
 
   const operation = $derived(
     entities.find((entity) => entity.feature_key?.endsWith('Status.OperationState') === true)
@@ -67,6 +72,20 @@
       .then((settings) => (metered = settings.meters[slug] !== undefined))
       .catch(() => (metered = true));
   });
+
+  async function remove(run: Run): Promise<void> {
+    busy = true;
+    confirming = null;
+    message = null;
+    try {
+      await api.deleteRun(slug, run.started_ms);
+      runs = await api.runs(slug);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    } finally {
+      busy = false;
+    }
+  }
 
   function programme(run: Run): string {
     return (
@@ -122,12 +141,40 @@
               {whenText(run.started_ms)} · {details(run)}
             </span>
           </div>
-          {#if run.cost !== null}
-            <span class="shrink-0 text-sm font-semibold tabular-nums">{costText(run.cost)}</span>
-          {/if}
+          <div class="flex shrink-0 items-center gap-1">
+            {#if run.cost !== null}
+              <span class="text-sm font-semibold tabular-nums">{costText(run.cost)}</span>
+            {/if}
+            {#if confirming === run.started_ms}
+              <button
+                type="button"
+                data-testid="run-delete-confirm"
+                disabled={busy}
+                onclick={() => void remove(run)}
+                class="press text-destructive rounded-full border px-3 py-1.5 text-xs font-semibold"
+              >
+                {runText('runs.confirmDelete')}
+              </button>
+            {:else}
+              <button
+                type="button"
+                data-testid="run-delete"
+                disabled={busy}
+                onclick={() => (confirming = run.started_ms)}
+                aria-label={runText('runs.delete', { name: programme(run) })}
+                class="press text-muted-foreground hover:text-foreground flex size-8 items-center justify-center rounded-full"
+              >
+                <X class="size-4" aria-hidden="true" />
+              </button>
+            {/if}
+          </div>
         </li>
       {/each}
     </ul>
+  {/if}
+
+  {#if message !== null}
+    <p class="text-destructive text-xs" data-testid="runs-message">{message}</p>
   {/if}
 
   {#if !metered}
