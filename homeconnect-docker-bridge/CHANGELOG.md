@@ -1,7 +1,8 @@
-# 0.4.1-beta.27
+# 0.4.1-beta.28
 
-Pre-release built from `8e40c35`. Changes since the first commit:
+Pre-release built from `745bbcc`. Changes since the first commit:
 
+- fix(presets): Waschtrockner startet einen Favoriten in Schritten statt mit 400
 - fix(presets): Fernstart-Hinweis statt englischer Ablehnung, wenn das Gerät aus ist
 - feat(web): im Lauf bleiben auch Geräte-Einstellungen bedienbar, die das Gerät annimmt
 - feat(web): im Lauf bleiben Optionen bedienbar, die das Gerät gerade annimmt
