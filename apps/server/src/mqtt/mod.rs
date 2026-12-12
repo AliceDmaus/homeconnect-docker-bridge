@@ -222,12 +222,13 @@ pub async fn route_inbound_set(
     {
         return SetRouting::Refused(error.to_string());
     }
-    // Remote start off or the door open: selected with its options, started at the appliance.
+    // Laundry: options one by one, then a bare start; with remote start off or the door open only
+    // selected, started at the appliance.
     if relative == hc_core::bridge::START_PROGRAM_TOPIC
-        && let Some(verdict) = crate::presets::select_instead_of_start(state, slug, payload).await
+        && let Some(verdict) = crate::presets::start_in_steps(state, slug, payload).await
     {
         return match verdict {
-            Ok(()) => SetRouting::Accepted,
+            Ok(_) => SetRouting::Accepted,
             Err(error) => SetRouting::Refused(error.to_string()),
         };
     }

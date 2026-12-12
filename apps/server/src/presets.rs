@@ -283,27 +283,79 @@ fn start_held_back(entities: &[crate::types::EntityDescriptor]) -> bool {
     matches!(door, Some("Open" | "Ajar"))
 }
 
-/// Selects a preset instead of starting it while the appliance holds a start back.
+/// How [`start_in_steps`] left a preset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stepped {
+    /// Selected with its options; the start is left to the appliance (remote start off, door open).
+    Selected,
+    /// Options written one by one, then started without options.
+    Started,
+}
+
+/// Starts a preset step by step where one frame will not do, as the vendor app does: the
+/// programme is selected and its options written one by one, then started without options.
 ///
-/// Remote start off or the door open: the programme is selected and its options written one by
-/// one, as the vendor app does, so only the start at the appliance is left.
+/// Remote start off or the door open (laundry and dishwashers): only selected, so only the start at
+/// the appliance is left. Otherwise a washer or dryer still gets the steps, because it answers a
+/// start frame that carries options with a 400 even when each of them is writable.
 ///
-/// Runs after [`select_for_start`]. `None` when a start is to be tried instead: the appliance takes
-/// one now, or is a kind where a selection is the start (see [`selecting_only_selects`]).
-pub async fn select_instead_of_start(
+/// Runs after [`select_for_start`]. `None` when the one-frame start is to be tried instead.
+pub async fn start_in_steps(
     state: &crate::state::AppState,
     slug: &str,
     payload: &str,
-) -> Option<Result<(), hc_core::write::WriteError>> {
+) -> Option<Result<Stepped, hc_core::write::WriteError>> {
     let entry = state.devices().entry(slug)?;
-    if !selecting_only_selects(&entry.profile.identity().device_type) {
+    let device_type = &entry.profile.identity().device_type;
+    if !selecting_only_selects(device_type) {
         return None;
     }
     let shadow = state.shadows().shadow(slug);
-    if !start_held_back(&entry.entity_descriptors(shadow.as_deref())) {
+    if start_held_back(&entry.entity_descriptors(shadow.as_deref())) {
+        return Some(
+            write_options(state, slug, &entry, payload)
+                .await
+                .map(|()| Stepped::Selected),
+        );
+    }
+    if !starts_in_steps(device_type) {
         return None;
     }
-    Some(write_options(state, slug, &entry, payload).await)
+    if let Err(error) = write_options(state, slug, &entry, payload).await {
+        return Some(Err(error));
+    }
+    Some(
+        start_plain(state, slug, payload)
+            .await
+            .map(|()| Stepped::Started),
+    )
+}
+
+/// Starts the programme `payload` names (else the selected one) without options, through the
+/// device's guarded writer.
+async fn start_plain(
+    state: &crate::state::AppState,
+    slug: &str,
+    payload: &str,
+) -> Result<(), hc_core::write::WriteError> {
+    let (Some(entry), Some(writer)) = (state.devices().entry(slug), state.writers().writer(slug))
+    else {
+        return Err(hc_core::write::WriteError::Transport(
+            "no live session to the appliance".to_owned(),
+        ));
+    };
+    let program = serde_json::from_str::<serde_json::Value>(payload)
+        .ok()
+        .and_then(|request| request.get("program")?.as_str().map(str::to_owned));
+    let values = state
+        .shadows()
+        .shadow(slug)
+        .map(|shadow| shadow.lock().clone());
+    let command =
+        hc_core::bridge::build_start_command(&entry.model, values.as_ref(), program.as_deref())
+            .map_err(|error| hc_core::write::WriteError::NotNow(error.to_string()))?;
+    let command = hc_core::write::on_current_start_path(command, &entry.model, &entry.live);
+    writer.lock().await.write(&command).await
 }
 
 /// Writes the options of `payload` the selected programme takes, each as its own value, skipping
@@ -423,6 +475,16 @@ fn selecting_only_selects(device_type: &str) -> bool {
     )
 }
 
+/// Whether this kind of appliance refuses a start frame that carries options, so a preset starts in
+/// steps (see [`start_in_steps`]). Seen on a washer-dryer: each option and a bare start were
+/// accepted, the start with the same options was refused with a 400. A dishwasher takes the frame.
+fn starts_in_steps(device_type: &str) -> bool {
+    matches!(
+        device_type.to_ascii_lowercase().as_str(),
+        "washer" | "washingmachine" | "dryer" | "washerdryer"
+    )
+}
+
 /// `payload` with only the options the appliance accepts now.
 ///
 /// Judged by `entities`, the live descriptors: available, and writable by the appliance's current
@@ -483,8 +545,18 @@ fn id_for(name: &str) -> String {
 mod tests {
     use super::{
         PresetStore, id_for, selecting_only_selects, selection_open, start_held_back,
-        startable_payload,
+        startable_payload, starts_in_steps,
     };
+
+    #[test]
+    fn laundry_starts_a_preset_in_two_steps() {
+        for kind in ["Washer", "WashingMachine", "Dryer", "WasherDryer"] {
+            assert!(starts_in_steps(kind), "{kind} refuses a start with options");
+        }
+        for kind in ["Dishwasher", "Hob", "Oven", ""] {
+            assert!(!starts_in_steps(kind), "{kind} keeps the one-frame start");
+        }
+    }
 
     #[test]
     fn a_switched_off_washer_takes_no_selection() {

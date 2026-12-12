@@ -603,7 +603,7 @@ async fn delete_preset(
 }
 
 /// `POST /api/devices/{slug}/presets/{id}/start` — start a preset's programme with its options in
-/// one frame, **through the guard**. The appliance answers for whether it starts (remote start
+/// one frame (laundry: in steps, see [`crate::presets::start_in_steps`]), **through the guard**. The appliance answers for whether it starts (remote start
 /// must be allowed at the appliance).
 async fn start_preset(
     State(state): State<AppState>,
@@ -628,17 +628,21 @@ async fn start_preset(
         .devices()
         .entry(&slug)
         .ok_or_else(|| ApiFailure::not_found("no such device"))?;
-    // Remote start off or the door open: selected with its options, started at the appliance.
-    if let Some(verdict) = crate::presets::select_instead_of_start(&state, &slug, &payload).await {
+    // Laundry: options one by one, then a bare start; with remote start off or the door open only
+    // selected, started at the appliance.
+    if let Some(verdict) = crate::presets::start_in_steps(&state, &slug, &payload).await {
         match &verdict {
-            Ok(()) => {
+            Ok(crate::presets::Stepped::Selected) => {
                 tracing::info!(device = %slug, preset = %id, "preset selected; start it at the appliance");
             }
+            Ok(crate::presets::Stepped::Started) => {
+                tracing::info!(device = %slug, preset = %id, allowed = true, "preset started in steps");
+            }
             Err(error) => {
-                tracing::warn!(device = %slug, preset = %id, %error, "preset selection incomplete");
+                tracing::warn!(device = %slug, preset = %id, %error, "preset start in steps refused");
             }
         }
-        return Ok(outcome(verdict));
+        return Ok(outcome(verdict.map(|_| ())));
     }
     let shadow = state.shadows().shadow(&slug);
     let values = shadow.as_deref().map(|shadow| shadow.lock().clone());
