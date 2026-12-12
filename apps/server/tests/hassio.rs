@@ -234,10 +234,13 @@ fn a_self_info_without_a_slug_is_refused() {
 }
 
 #[test]
-fn consumption_choices_are_energy_meters_and_per_kwh_prices() {
+fn consumption_choices_are_integral_meters_and_per_kwh_prices() {
     let body = br#"[
         {"entity_id":"sensor.washer_plug_energy","state":"188.87",
          "attributes":{"device_class":"energy","unit_of_measurement":"kWh","friendly_name":"Washer plug energy"}},
+        {"entity_id":"sensor.washer_energy_integral","state":"0.78",
+         "attributes":{"device_class":"energy","unit_of_measurement":"kWh","friendly_name":"Washer energy",
+                       "source":"sensor.washer_plug_power"}},
         {"entity_id":"sensor.washer_plug_power","state":"2",
          "attributes":{"device_class":"power","unit_of_measurement":"W","friendly_name":"Washer plug power"}},
         {"entity_id":"input_number.price_per_kwh","state":"0.2735",
@@ -254,6 +257,10 @@ fn consumption_choices_are_energy_meters_and_per_kwh_prices() {
         .iter()
         .map(|choice| choice.entity_id.as_str())
         .collect();
-    assert_eq!(meters, ["sensor.washer_plug_energy"]);
+    assert_eq!(
+        meters,
+        ["sensor.washer_energy_integral"],
+        "a plug's own counter reports too seldom to read at a run's start and end"
+    );
     assert_eq!(prices, ["input_number.price_per_kwh"]);
 }

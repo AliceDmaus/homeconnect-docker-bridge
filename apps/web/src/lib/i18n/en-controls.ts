@@ -69,7 +69,7 @@ export const enControls = {
   'runs.unknownProgramme': 'Programme',
   'runs.settingsTitle': 'Consumption',
   'runs.settingsHint':
-    'For every appliance that runs programmes, the energy meter it is plugged into; then the price per kWh. Every run then shows its energy and cost.',
+    'For every appliance that runs programmes, an integral helper over the power of the plug it hangs on (in Home Assistant: Helpers → Integral, left method, prefix k); then the price per kWh. Every run then shows its energy and cost.',
   'runs.priceEntity': 'Or take the price from an entity',
   'runs.meterFor': 'Energy meter: {name}',
   'runs.save': 'Save',

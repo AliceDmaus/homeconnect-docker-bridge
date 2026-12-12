@@ -438,8 +438,8 @@ pub fn parse_numeric_state(body: &[u8]) -> Option<NumericState> {
     })
 }
 
-/// Every energy meter and every entity priced per kWh Home Assistant has, for the consumption
-/// settings to choose from.
+/// Every integral energy meter and every entity priced per kWh Home Assistant has, for the
+/// consumption settings to choose from.
 ///
 /// # Errors
 ///
@@ -457,7 +457,8 @@ pub async fn fetch_consumption_choices() -> Result<crate::types::ConsumptionChoi
     Ok(parse_consumption_choices(&body))
 }
 
-/// Picks the energy meters and the per-kWh prices out of a `/api/states` body, sorted by name.
+/// Picks the integral energy meters (Riemann sum helpers over a power sensor) and the per-kWh prices
+/// out of a `/api/states` body, sorted by name.
 #[must_use]
 pub fn parse_consumption_choices(body: &[u8]) -> crate::types::ConsumptionChoices {
     use crate::types::{ConsumptionChoices, EntityChoice};
@@ -479,7 +480,10 @@ pub fn parse_consumption_choices(body: &[u8]) -> crate::types::ConsumptionChoice
             name: attribute("friendly_name").unwrap_or(entity_id).to_owned(),
             unit: unit.map(str::to_owned),
         };
+        // Only integral helpers (they name their `source`, the power sensor they sum up): a plug's
+        // own counter reports every few hours, so a run's start and end read the same value.
         let energy = attribute("device_class") == Some("energy")
+            && attribute("source").is_some()
             && unit.is_some_and(|unit| {
                 unit.eq_ignore_ascii_case("kwh") || unit.eq_ignore_ascii_case("wh")
             });

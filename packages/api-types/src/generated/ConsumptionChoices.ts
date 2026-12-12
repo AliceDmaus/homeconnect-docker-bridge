@@ -6,7 +6,7 @@ import type { EntityChoice } from "./EntityChoice.js";
  */
 export type ConsumptionChoices = { 
 /**
- * Energy sensors (`device_class: energy`, kWh or Wh).
+ * Integral helpers over a power sensor (`device_class: energy`, kWh or Wh, with a `source`).
  */
 meters: Array<EntityChoice>, 
 /**

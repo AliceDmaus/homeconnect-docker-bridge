@@ -72,7 +72,7 @@ export const deControls = {
   'runs.unknownProgramme': 'Programm',
   'runs.settingsTitle': 'Verbrauch',
   'runs.settingsHint':
-    'Für jedes Gerät mit Programmen die Steckdose, an der es hängt; dann der Preis pro kWh. Jeder Lauf zeigt dann Energie und Kosten.',
+    'Für jedes Gerät mit Programmen einen Integral-Helfer über die Leistung seiner Steckdose (in Home Assistant: Helfer → Integral, Rechenart links, Präfix k); dann der Preis pro kWh. Jeder Lauf zeigt dann Energie und Kosten.',
   'runs.priceEntity': 'Oder Preis aus einer Entität nehmen',
   'runs.meterFor': 'Energiezähler: {name}',
   'runs.save': 'Speichern',

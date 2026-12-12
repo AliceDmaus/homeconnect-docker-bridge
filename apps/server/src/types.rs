@@ -260,7 +260,7 @@ pub struct EntityChoice {
 /// What the consumption settings can choose from: energy meters, and entities priced per kWh.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ConsumptionChoices {
-    /// Energy sensors (`device_class: energy`, kWh or Wh).
+    /// Integral helpers over a power sensor (`device_class: energy`, kWh or Wh, with a `source`).
     pub meters: Vec<EntityChoice>,
     /// Entities whose unit is a price per kWh (`EUR/kWh`, `ct/kWh`).
     pub prices: Vec<EntityChoice>,
