@@ -7,13 +7,17 @@
    * Starting needs remote start allowed at the appliance. With remote start off or the door open
    * a tap selects the preset (programme and options) instead, as the vendor app does, and it is
    * started at the appliance. The appliance's refusal is shown as it comes. Deleting asks once more inline, since the viewer refuses browser dialogs.
+   *
+   * The pencil changes a preset in place (name and option values), keeping its id and so its Home
+   * Assistant button.
    */
   import type { ApiClient } from '$lib/api';
   import type { EntityDescriptor, Preset, ProgramDescriptor } from '$lib/api-types';
   import { memberName, writableNow } from '$lib/controls';
   import { startBlock } from '$lib/programme';
   import { presetText } from '$lib/presets';
-  import { Play, Plus, Star, X } from '$lib/icons';
+  import { Pencil, Play, Plus, Star, X } from '$lib/icons';
+  import PresetEditor from './PresetEditor.svelte';
   import { enter } from '$lib/motion';
 
   const {
@@ -23,7 +27,10 @@
     programs,
     index = 0,
   }: {
-    api: Pick<ApiClient, 'presets' | 'savePreset' | 'deletePreset' | 'startPreset'>;
+    api: Pick<
+      ApiClient,
+      'presets' | 'savePreset' | 'updatePreset' | 'deletePreset' | 'startPreset'
+    >;
     slug: string;
     entities: EntityDescriptor[];
     programs: ProgramDescriptor[];
@@ -35,6 +42,8 @@
   let busy = $state(false);
   let message = $state<{ text: string; bad: boolean } | null>(null);
   let confirming = $state<string | null>(null);
+  /** The preset whose editor is open. */
+  let editing = $state<string | null>(null);
 
   const selected = $derived(
     entities.find((entity) => entity.feature_key?.endsWith('Root.SelectedProgram') === true)
@@ -118,6 +127,25 @@
     }
   }
 
+  async function update(
+    preset: Preset,
+    newName: string,
+    options: Record<string, string>,
+  ): Promise<void> {
+    busy = true;
+    message = null;
+    try {
+      const saved = await api.updatePreset(slug, preset.id, { name: newName, options });
+      editing = null;
+      await load();
+      message = { text: presetText('presets.changed', { name: saved.name }), bad: false };
+    } catch (error) {
+      message = { text: failure(error), bad: true };
+    } finally {
+      busy = false;
+    }
+  }
+
   async function remove(preset: Preset): Promise<void> {
     busy = true;
     confirming = null;
@@ -160,54 +188,79 @@
 
   {#each presets as preset (preset.id)}
     <div
-      class="bg-surface-strong/60 flex items-center gap-3 rounded-2xl border p-3"
+      class="bg-surface-strong/60 flex flex-col gap-3 rounded-2xl border p-3"
       data-testid="preset"
       data-id={preset.id}
     >
-      <button
-        type="button"
-        data-testid="preset-start"
-        disabled={busy || block === 'running'}
-        title={unreachable
-          ? presetText('presets.remoteStartNeeded')
-          : block === 'running'
-            ? presetText('presets.running')
-            : block === 'remoteStart'
-              ? presetText('presets.remoteStartOff')
-              : block === 'doorOpen'
-                ? presetText('presets.doorOpen')
-                : undefined}
-        onclick={() => void start(preset)}
-        aria-label={presetText('presets.start', { name: preset.name })}
-        class="press bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-full disabled:opacity-60"
-      >
-        <Play class="size-4" aria-hidden="true" />
-      </button>
-      <div class="flex min-w-0 flex-1 flex-col">
-        <span class="truncate font-semibold">{preset.name}</span>
-        <span class="text-muted-foreground truncate text-xs">{summary(preset)}</span>
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          data-testid="preset-start"
+          disabled={busy || block === 'running'}
+          title={unreachable
+            ? presetText('presets.remoteStartNeeded')
+            : block === 'running'
+              ? presetText('presets.running')
+              : block === 'remoteStart'
+                ? presetText('presets.remoteStartOff')
+                : block === 'doorOpen'
+                  ? presetText('presets.doorOpen')
+                  : undefined}
+          onclick={() => void start(preset)}
+          aria-label={presetText('presets.start', { name: preset.name })}
+          class="press bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-full disabled:opacity-60"
+        >
+          <Play class="size-4" aria-hidden="true" />
+        </button>
+        <div class="flex min-w-0 flex-1 flex-col">
+          <span class="truncate font-semibold">{preset.name}</span>
+          <span class="text-muted-foreground truncate text-xs">{summary(preset)}</span>
+        </div>
+        <button
+          type="button"
+          data-testid="preset-edit"
+          disabled={busy}
+          onclick={() => {
+            confirming = null;
+            editing = editing === preset.id ? null : preset.id;
+          }}
+          aria-label={presetText('presets.edit', { name: preset.name })}
+          aria-expanded={editing === preset.id}
+          class="press text-muted-foreground hover:text-foreground flex size-8 shrink-0 items-center justify-center rounded-full"
+        >
+          <Pencil class="size-4" aria-hidden="true" />
+        </button>
+        {#if confirming === preset.id}
+          <button
+            type="button"
+            data-testid="preset-delete-confirm"
+            disabled={busy}
+            onclick={() => void remove(preset)}
+            class="press text-destructive rounded-full border px-3 py-1.5 text-xs font-semibold"
+          >
+            {presetText('presets.confirmDelete')}
+          </button>
+        {:else}
+          <button
+            type="button"
+            data-testid="preset-delete"
+            disabled={busy}
+            onclick={() => (confirming = preset.id)}
+            aria-label={presetText('presets.delete', { name: preset.name })}
+            class="press text-muted-foreground hover:text-foreground flex size-8 items-center justify-center rounded-full"
+          >
+            <X class="size-4" aria-hidden="true" />
+          </button>
+        {/if}
       </div>
-      {#if confirming === preset.id}
-        <button
-          type="button"
-          data-testid="preset-delete-confirm"
-          disabled={busy}
-          onclick={() => void remove(preset)}
-          class="press text-destructive rounded-full border px-3 py-1.5 text-xs font-semibold"
-        >
-          {presetText('presets.confirmDelete')}
-        </button>
-      {:else}
-        <button
-          type="button"
-          data-testid="preset-delete"
-          disabled={busy}
-          onclick={() => (confirming = preset.id)}
-          aria-label={presetText('presets.delete', { name: preset.name })}
-          class="press text-muted-foreground hover:text-foreground flex size-8 items-center justify-center rounded-full"
-        >
-          <X class="size-4" aria-hidden="true" />
-        </button>
+      {#if editing === preset.id}
+        <PresetEditor
+          {preset}
+          {entities}
+          {busy}
+          onsave={(newName, options) => void update(preset, newName, options)}
+          oncancel={() => (editing = null)}
+        />
       {/if}
     </div>
   {/each}

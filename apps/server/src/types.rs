@@ -294,6 +294,17 @@ pub struct PresetRequest {
     pub name: String,
 }
 
+/// `PUT /api/devices/{slug}/presets/{id}`: rename a preset and change values of options it holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PresetUpdate {
+    /// The preset's name.
+    pub name: String,
+    /// Option feature key → its new raw member or value; keys the preset does not hold are
+    /// ignored.
+    #[serde(default)]
+    pub options: BTreeMap<String, String>,
+}
+
 /// One of the appliance's programmes, as the dashboard lists it.
 ///
 /// Read-only: it lets an operator see what the appliance can run and lets
@@ -807,6 +818,7 @@ pub fn export_api_types(dir: &Path) -> Result<Vec<String>, ExportError> {
         OnboardingResult,
         Preset,
         PresetRequest,
+        PresetUpdate,
         ProfilePreview,
         ProgramDescriptor,
         RestartOutcome,

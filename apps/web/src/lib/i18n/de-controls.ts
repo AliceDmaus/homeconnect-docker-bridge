@@ -61,6 +61,14 @@ export const deControls = {
   'presets.refused': 'Nicht gestartet: {reason}',
   'presets.delete': '{name} löschen',
   'presets.confirmDelete': 'Löschen?',
+  'presets.edit': '{name} bearbeiten',
+  'presets.nameLabel': 'Name',
+  'presets.noOptions': 'Diese Vorlage hat keine Optionen.',
+  'presets.editHint':
+    'Ändert nur die Vorlage, nicht das Gerät. Der Button in Home Assistant bleibt derselbe.',
+  'presets.cancel': 'Abbrechen',
+  'presets.saveChanges': 'Übernehmen',
+  'presets.changed': '„{name}“ geändert.',
   'runs.title': 'Verlauf',
   'runs.empty': 'Noch keine Läufe aufgezeichnet. Sie erscheinen hier, sobald ein Programm endet.',
   'runs.noMeter':

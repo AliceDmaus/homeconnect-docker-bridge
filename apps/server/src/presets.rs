@@ -174,6 +174,50 @@ impl PresetStore {
         Ok(true)
     }
 
+    /// Renames a preset and changes values of options it already holds, keeping its id, so its
+    /// Home Assistant button stays the same entity. Its programme stays, and an option it does not
+    /// hold is ignored: which options a programme takes comes from the appliance at save time.
+    /// `None` when there is no preset with that id.
+    ///
+    /// # Errors
+    ///
+    /// [`PresetError`] when the file cannot be written; the preset then stays as it was.
+    pub fn update(
+        &self,
+        slug: &str,
+        id: &str,
+        name: &str,
+        options: &BTreeMap<String, String>,
+    ) -> Result<Option<Preset>, PresetError> {
+        let mut table = self.table.lock();
+        let Some(preset) = table
+            .get_mut(slug)
+            .and_then(|list| list.iter_mut().find(|preset| preset.id == id))
+        else {
+            return Ok(None);
+        };
+        let before = preset.clone();
+        name.trim().clone_into(&mut preset.name);
+        for (key, value) in &mut preset.options {
+            if let Some(changed) = options.get(key) {
+                value.clone_from(changed);
+            }
+        }
+        let updated = preset.clone();
+        if let Err(error) = self.persist(&table) {
+            if let Some(preset) = table
+                .get_mut(slug)
+                .and_then(|list| list.iter_mut().find(|preset| preset.id == id))
+            {
+                *preset = before;
+            }
+            return Err(error);
+        }
+        drop(table);
+        self.changes.send_modify(|generation| *generation += 1);
+        Ok(Some(updated))
+    }
+
     fn persist(&self, table: &Table) -> Result<(), PresetError> {
         let Some(path) = &self.path else {
             return Ok(());
@@ -695,5 +739,49 @@ mod tests {
             )
             .expect("saved");
         assert!(changes.has_changed().expect("sender alive"));
+    }
+
+    #[test]
+    fn an_update_keeps_the_id_and_the_programme() {
+        let store = PresetStore::in_memory();
+        let options = std::collections::BTreeMap::from([
+            ("Temp".to_owned(), "40".to_owned()),
+            ("Spin".to_owned(), "1400".to_owned()),
+        ]);
+        store
+            .add("washer", "Towels", "P".to_owned(), options)
+            .expect("saved");
+        let changes = store.changes();
+        let wanted = std::collections::BTreeMap::from([
+            ("Temp".to_owned(), "60".to_owned()),
+            ("Unknown".to_owned(), "x".to_owned()),
+        ]);
+        let updated = store
+            .update("washer", "towels", " Big towels ", &wanted)
+            .expect("written")
+            .expect("found");
+        assert_eq!(
+            updated.id, "towels",
+            "the Home Assistant button keeps its id"
+        );
+        assert_eq!(updated.name, "Big towels");
+        assert_eq!(updated.program, "P");
+        assert_eq!(updated.options.get("Temp").map(String::as_str), Some("60"));
+        assert_eq!(
+            updated.options.get("Spin").map(String::as_str),
+            Some("1400")
+        );
+        assert!(
+            !updated.options.contains_key("Unknown"),
+            "no option is added"
+        );
+        assert_eq!(store.list("washer"), vec![updated]);
+        assert!(changes.has_changed().expect("sender alive"));
+        assert!(
+            store
+                .update("washer", "nope", "X", &wanted)
+                .expect("written")
+                .is_none()
+        );
     }
 }

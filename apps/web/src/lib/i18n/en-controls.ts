@@ -58,6 +58,14 @@ export const enControls = {
   'presets.refused': 'Not started: {reason}',
   'presets.delete': 'Delete {name}',
   'presets.confirmDelete': 'Delete?',
+  'presets.edit': 'Edit {name}',
+  'presets.nameLabel': 'Name',
+  'presets.noOptions': 'This preset has no options.',
+  'presets.editHint':
+    'Changes only the preset, not the appliance. Its Home Assistant button stays the same.',
+  'presets.cancel': 'Cancel',
+  'presets.saveChanges': 'Apply',
+  'presets.changed': 'Changed “{name}”.',
   'runs.title': 'History',
   'runs.empty': 'No runs recorded yet. They appear here when a programme ends.',
   'runs.noMeter':

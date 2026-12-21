@@ -28,6 +28,7 @@ import type {
   StartProgramRequest,
   WriteOutcome,
   Preset,
+  PresetUpdate,
   Run,
   ConsumptionSettings,
   ConsumptionChoices,
@@ -119,6 +120,8 @@ export interface ApiClient {
   presets(slug: string): Promise<Preset[]>;
   /** Saves what the appliance holds now (programme and options) under `name`. */
   savePreset(slug: string, name: string): Promise<Preset>;
+  /** Renames a preset and changes its options' values; its id (and Home Assistant button) stays. */
+  updatePreset(slug: string, id: string, update: PresetUpdate): Promise<Preset>;
   /** Forgets a preset. */
   deletePreset(slug: string, id: string): Promise<void>;
   /** Starts a preset's programme with its options; the appliance's answer is the outcome. */

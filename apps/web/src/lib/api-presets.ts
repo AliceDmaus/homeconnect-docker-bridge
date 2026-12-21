@@ -2,10 +2,10 @@
  * The preset routes, split out of `$lib/api` to keep that file within its line limit.
  *
  * A preset is a programme with its options, saved from what the appliance holds and started in one
- * frame. Saving, deleting and starting are mutations and carry the credential.
+ * frame. Saving, changing, deleting and starting are mutations and carry the credential.
  */
 
-import type { Preset, PresetRequest } from '$lib/api-types';
+import type { Preset, PresetRequest, PresetUpdate } from '$lib/api-types';
 import {
   ApiRequestError,
   apiUrl,
@@ -27,7 +27,7 @@ function presetsUrl(slug: string, id?: string): string {
 export function presetRoutes(
   doFetch: FetchLike,
   authHeaders: AuthHeaders,
-): Pick<ApiClient, 'presets' | 'savePreset' | 'deletePreset' | 'startPreset'> {
+): Pick<ApiClient, 'presets' | 'savePreset' | 'updatePreset' | 'deletePreset' | 'startPreset'> {
   return {
     presets: async (slug) => readJson<Preset[]>(await doFetch(presetsUrl(slug))),
 
@@ -37,6 +37,15 @@ export function presetRoutes(
         await doFetch(presetsUrl(slug), jsonPost(body, authHeaders('application/json'))),
       );
     },
+
+    updatePreset: async (slug, id, update: PresetUpdate) =>
+      readJson<Preset>(
+        await doFetch(presetsUrl(slug, id), {
+          method: 'PUT',
+          headers: authHeaders('application/json'),
+          body: JSON.stringify(update),
+        }),
+      ),
 
     deletePreset: async (slug, id) => {
       const response = await doFetch(presetsUrl(slug, id), {

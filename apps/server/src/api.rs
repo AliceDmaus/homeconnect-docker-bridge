@@ -44,7 +44,7 @@ pub fn app(state: AppState) -> Router {
         )
         .route(
             "/api/devices/{slug}/presets/{id}",
-            axum::routing::delete(delete_preset),
+            axum::routing::delete(delete_preset).put(update_preset),
         )
         .route("/api/devices/{slug}/presets/{id}/start", post(start_preset))
         .route("/api/devices/{slug}/runs", get(list_runs))
@@ -592,6 +592,32 @@ async fn save_preset(
         .map_err(|error| ApiFailure::internal(error.to_string()))?;
     tracing::info!(device = %slug, preset = %preset.id, "preset saved");
     Ok(Json(preset))
+}
+
+/// `PUT /api/devices/{slug}/presets/{id}` — rename a preset or change its options' values. The id
+/// stays, so its Home Assistant button keeps its entity id; the appliance is not contacted.
+async fn update_preset(
+    State(state): State<AppState>,
+    Path((slug, id)): Path<(String, String)>,
+    Json(request): Json<crate::types::PresetUpdate>,
+) -> Result<Json<crate::types::Preset>, ApiFailure> {
+    if state.devices().entry(&slug).is_none() {
+        return Err(ApiFailure::not_found("no such device"));
+    }
+    let name = request.name.trim();
+    if name.is_empty() || name.chars().count() > 40 {
+        return Err(ApiFailure::bad_request(
+            "a preset needs a name of 1 to 40 characters",
+        ));
+    }
+    match state.presets().update(&slug, &id, name, &request.options) {
+        Ok(Some(preset)) => {
+            tracing::info!(device = %slug, preset = %preset.id, "preset changed");
+            Ok(Json(preset))
+        }
+        Ok(None) => Err(ApiFailure::not_found("no such preset")),
+        Err(error) => Err(ApiFailure::internal(error.to_string())),
+    }
 }
 
 /// `DELETE /api/devices/{slug}/presets/{id}`.
