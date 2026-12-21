@@ -97,9 +97,15 @@
   function details(run: Run): string {
     const parts = [runDuration(run)];
     if (run.energy_kwh !== null) parts.push(kwhText(run.energy_kwh));
+    if (!run.finished) parts.push(runText('runs.aborted'));
+    return parts.join(' · ');
+  }
+
+  /** What a washer dosed, on its own line so a phone does not cut it off; empty otherwise. */
+  function dosing(run: Run): string {
+    const parts: string[] = [];
     if (run.detergent_ml !== null) parts.push(runText('runs.detergent', { ml: run.detergent_ml }));
     if (run.softener_ml !== null) parts.push(runText('runs.softener', { ml: run.softener_ml }));
-    if (!run.finished) parts.push(runText('runs.aborted'));
     return parts.join(' · ');
   }
 </script>
@@ -137,9 +143,14 @@
         >
           <div class="flex min-w-0 flex-col">
             <span class="truncate text-sm font-semibold">{programme(run)}</span>
-            <span class="text-muted-foreground truncate text-xs">
+            <span class="text-muted-foreground text-xs">
               {whenText(run.started_ms)} · {details(run)}
             </span>
+            {#if dosing(run) !== ''}
+              <span class="text-muted-foreground text-xs" data-testid="run-dosing">
+                {dosing(run)}
+              </span>
+            {/if}
           </div>
           <div class="flex shrink-0 items-center gap-1">
             {#if run.cost !== null}

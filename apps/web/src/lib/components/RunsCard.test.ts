@@ -80,3 +80,19 @@ describe('runs_card_removes_a_single_run', () => {
     view.destroy();
   });
 });
+
+describe('runs_card_shows_the_dosing', () => {
+  it('puts what a washer dosed on its own line', async () => {
+    const dosed = { ...run(1_000), detergent_ml: 62, softener_ml: 30 };
+    const { view } = mount([dosed, run(500)], () => Promise.resolve());
+    await vi.waitFor(() => {
+      view.flush();
+      expect(view.queryAll('run')).toHaveLength(2);
+    });
+    const lines = view.queryAll('run-dosing');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.textContent).toContain('62');
+    expect(lines[0]?.textContent).toContain('30');
+    view.destroy();
+  });
+});
