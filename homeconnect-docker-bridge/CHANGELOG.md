@@ -1,7 +1,9 @@
-# 0.4.1-beta.29
+# 0.4.1-beta.30
 
-Pre-release built from `91a68e1`. Changes since the first commit:
+Pre-release built from `43e8cef`. Changes since the first commit:
 
+- feat(presets): Vorlagen bearbeiten (Name und Optionen), ID und HA-Button bleiben
+- fix(runs): Dosierung im Verlauf in eigener Zeile, auf dem Handy nicht mehr abgeschnitten
 - feat(runs): einzelne Läufe im Verlauf löschen
 - fix(runs): nur Integral-Helfer als Energiezähler zur Auswahl
 - fix(presets): Waschtrockner startet einen Favoriten in Schritten statt mit 400
