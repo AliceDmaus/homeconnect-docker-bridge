@@ -1,7 +1,11 @@
-# 0.4.1-beta.30
+# 0.4.1-beta.31
 
-Pre-release built from `43e8cef`. Changes since the first commit:
+Pre-release built from `cdf60d7`. Changes since the first commit:
 
+- fix(presets): Start meldet ehrlich, was passiert, und nimmt nur passende Werte
+- fix(auth): KESSEL_REQUIRE_AUTH gilt nach der Umbenennung weiter
+- fix(web): Minus bringt einen kurzen Startaufschub zurück auf jetzt
+- fix(runs): zwei kurz nacheinander beendete Läufe behalten beide ihren Verbrauch
 - feat(presets): Vorlagen bearbeiten (Name und Optionen), ID und HA-Button bleiben
 - fix(runs): Dosierung im Verlauf in eigener Zeile, auf dem Handy nicht mehr abgeschnitten
 - feat(runs): einzelne Läufe im Verlauf löschen
