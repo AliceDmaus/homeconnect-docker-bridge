@@ -77,7 +77,6 @@ pub struct OpenRun {
 /// What is still to be filled in about a run that has ended.
 #[derive(Debug, Clone, PartialEq)]
 struct Closing {
-    started_ms: u64,
     meter_start: Option<f64>,
     meter_end: Option<f64>,
     price: Option<f64>,
@@ -126,9 +125,10 @@ pub fn transition(state: &str, open: bool) -> Transition {
 pub struct RunStore {
     path: Option<PathBuf>,
     file: Mutex<RunFile>,
-    /// Runs that have ended and still wait for a reading, by appliance. Not persisted: a restart
+    /// Runs that have ended and still wait for a reading, by appliance and start: a second run can
+    /// end while the first still waits for its dosing. Not persisted: a restart
     /// in those few seconds leaves the run without energy, which is better than a wrong one.
-    closing: Mutex<BTreeMap<String, Closing>>,
+    closing: Mutex<BTreeMap<(String, u64), Closing>>,
 }
 
 impl RunStore {
@@ -260,10 +260,7 @@ impl RunStore {
         }
         drop(file);
         let mut closing = self.closing.lock();
-        if let Some(entry) = closing
-            .get_mut(slug)
-            .filter(|entry| entry.started_ms == started_ms)
-        {
+        if let Some(entry) = closing.get_mut(&(slug.to_owned(), started_ms)) {
             entry.meter_start = reading;
         }
         drop(closing);
@@ -294,9 +291,8 @@ impl RunStore {
         self.persist_logged(&file);
         drop(file);
         self.closing.lock().insert(
-            slug.to_owned(),
+            (slug.to_owned(), open.started_ms),
             Closing {
-                started_ms: open.started_ms,
                 meter_start: open.meter_start,
                 meter_end: None,
                 price: None,
@@ -317,10 +313,7 @@ impl RunStore {
         price: Option<f64>,
     ) {
         let mut closing = self.closing.lock();
-        if let Some(entry) = closing
-            .get_mut(slug)
-            .filter(|entry| entry.started_ms == started_ms)
-        {
+        if let Some(entry) = closing.get_mut(&(slug.to_owned(), started_ms)) {
             entry.meter_end = reading;
             entry.price = price;
         }
@@ -330,8 +323,9 @@ impl RunStore {
 
     /// Sets the run's energy and cost once both meter readings are known.
     fn settle_energy(&self, slug: &str, started_ms: u64) {
-        let closing = self.closing.lock().get(slug).cloned();
-        let Some(entry) = closing.filter(|entry| entry.started_ms == started_ms) else {
+        let key = (slug.to_owned(), started_ms);
+        let closing = self.closing.lock().get(&key).cloned();
+        let Some(entry) = closing else {
             return;
         };
         let energy_kwh = match (entry.meter_start, entry.meter_end) {
@@ -355,8 +349,8 @@ impl RunStore {
         detergent_total: Option<f64>,
         softener_total: Option<f64>,
     ) {
-        let closing = self.closing.lock().remove(slug);
-        let Some(entry) = closing.filter(|entry| entry.started_ms == started_ms) else {
+        let closing = self.closing.lock().remove(&(slug.to_owned(), started_ms));
+        let Some(entry) = closing else {
             return;
         };
         let dosed = |start: Option<f64>, end: Option<f64>| match (start, end) {
@@ -670,6 +664,28 @@ mod tests {
         assert_eq!(stored.cost, Some(0.34));
         assert_eq!(stored.detergent_ml, Some(70.0));
         assert_eq!(stored.softener_ml, None);
+    }
+
+    #[test]
+    fn two_runs_that_end_close_together_both_get_their_readings() {
+        let store = RunStore::in_memory();
+        for (started, meter) in [(1, 10.0), (3, 11.0)] {
+            open(&store, "washer", started);
+            store.set_meter_start("washer", started, Some(meter));
+            store
+                .close("washer", end(started + 1, false))
+                .expect("closed");
+        }
+        store.set_meter_end("washer", 1, Some(10.5), None);
+        store.settle_dosing("washer", 1, Some(969.0), None);
+        store.set_meter_end("washer", 3, Some(11.2), None);
+        store.settle_dosing("washer", 3, Some(979.0), None);
+        let readings: Vec<_> = store
+            .runs("washer")
+            .iter()
+            .map(|run| (run.energy_kwh, run.detergent_ml))
+            .collect();
+        assert_eq!(readings, [(Some(0.2), Some(80.0)), (Some(0.5), Some(70.0))]);
     }
 
     #[test]
