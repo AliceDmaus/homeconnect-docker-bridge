@@ -114,19 +114,18 @@ export function stepMember(entity: EntityDescriptor, direction: -1 | 1): string 
     : (entity.options[next] ?? null);
 }
 
-/** A number one step down or up, inside its bounds; `null` when that leaves them. */
+/** A number one step down or up, stopping at its bounds; `null` when it is at that one already. */
 export function stepNumber(
-  entity: EntityDescriptor,
+  { value, min, max, step }: EntityDescriptor,
   direction: -1 | 1,
   fallbackStep = 1,
 ): string | null {
-  const current = Number(entity.value);
-  if (entity.value === null || !Number.isFinite(current)) return null;
-  const next = current + direction * (entity.step ?? fallbackStep);
-  if ((entity.min !== null && next < entity.min) || (entity.max !== null && next > entity.max)) {
-    return null;
-  }
-  return String(next);
+  const current = Number(value);
+  if (value === null || !Number.isFinite(current)) return null;
+  const next = current + direction * (step ?? fallbackStep);
+  const bounded = Math.min(Math.max(next, min ?? -Infinity), max ?? Infinity);
+  // Out of bounds to begin with, stopping at one could move against the button.
+  return (bounded - current) * direction > 0 ? String(bounded) : null;
 }
 
 export interface TimeControl {

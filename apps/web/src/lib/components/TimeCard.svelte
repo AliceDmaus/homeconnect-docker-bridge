@@ -49,7 +49,8 @@
   function timeStep(direction: -1 | 1): string | null {
     const entity = control.entity;
     const step = entity.step !== null && entity.step >= TIME_STEP ? entity.step : TIME_STEP;
-    return stepNumber({ ...entity, step }, direction);
+    // No declared minimum still means no time in the past.
+    return stepNumber({ ...entity, step, min: entity.min ?? 0 }, direction);
   }
 
   function pick(clock: string): void {

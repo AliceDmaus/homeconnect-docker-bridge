@@ -100,6 +100,14 @@ describe('stepNumber', () => {
     expect(stepNumber(fridge, 1)).toBe('5');
     expect(stepNumber({ ...fridge, value: '2' }, -1)).toBeNull();
   });
+
+  it('stops at the bound when a full step would pass it', () => {
+    const delay = entity({ options: [], value: '600', min: 0, max: 86_400, step: 1800 });
+    expect(stepNumber(delay, -1)).toBe('0');
+    expect(stepNumber({ ...delay, value: '86000' }, 1)).toBe('86400');
+    expect(stepNumber({ ...delay, value: '86400' }, 1)).toBeNull();
+    expect(stepNumber({ ...delay, value: '10', min: 60 }, -1)).toBeNull();
+  });
 });
 
 function slot(value: string) {
