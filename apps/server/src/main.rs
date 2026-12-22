@@ -244,12 +244,13 @@ async fn shutdown_signal() {
     );
 }
 
-/// The variables were renamed from `KESSEL_*` to `HCDB_*`; an old one is ignored. Said loudly, so a
-/// setting such as the auth gate is not lost without notice. Only the names are logged.
+/// The variables were renamed from `KESSEL_*` to `HCDB_*`; an old one is ignored, except the auth
+/// gate's ([`auth::OLD_REQUIRE_AUTH_ENV`]). Said loudly, so no setting is lost without notice. Only
+/// the names are logged.
 fn warn_about_old_variables() {
-    let old: Vec<String> = std::env::vars()
-        .map(|(name, _)| name)
-        .filter(|name| name.starts_with("KESSEL_"))
+    let old: Vec<String> = std::env::vars_os()
+        .filter_map(|(name, _)| name.into_string().ok())
+        .filter(|name| name.starts_with("KESSEL_") && name != auth::OLD_REQUIRE_AUTH_ENV)
         .collect();
     if !old.is_empty() {
         tracing::warn!(

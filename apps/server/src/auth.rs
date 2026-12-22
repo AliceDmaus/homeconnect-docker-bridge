@@ -38,14 +38,27 @@ pub const TOKEN_FILE_ENV: &str = "HCDB_TOKEN_FILE";
 /// The gate is off by default; see [`require_auth_from_env`] and `crate::config`.
 pub const REQUIRE_AUTH_ENV: &str = "HCDB_REQUIRE_AUTH";
 
-/// Whether [`REQUIRE_AUTH_ENV`] says anything, and what.
+/// [`REQUIRE_AUTH_ENV`]'s name before the rename. The only old name still read: ignoring it would
+/// open a daemon its operator had locked.
+pub const OLD_REQUIRE_AUTH_ENV: &str = "KESSEL_REQUIRE_AUTH";
+
+/// Whether the environment says anything about the gate, and what.
 ///
 /// `None` means unset or empty, and the stored config decides. An unrecognised word is `None` too
 /// rather than a guess: reading it as "off" would be dangerous and as "on" would lock the operator
 /// out over a typo.
 #[must_use]
 pub fn require_auth_from_env() -> Option<bool> {
-    parse_require_auth(&std::env::var(REQUIRE_AUTH_ENV).ok()?)
+    require_auth_from(|key| std::env::var(key).ok()).map(|(_, on)| on)
+}
+
+/// The gate's setting in `lookup` and the variable it came from: [`REQUIRE_AUTH_ENV`] when it says
+/// anything, else [`OLD_REQUIRE_AUTH_ENV`].
+#[must_use]
+pub fn require_auth_from(lookup: impl Fn(&str) -> Option<String>) -> Option<(&'static str, bool)> {
+    [REQUIRE_AUTH_ENV, OLD_REQUIRE_AUTH_ENV]
+        .into_iter()
+        .find_map(|key| Some((key, parse_require_auth(&lookup(key)?)?)))
 }
 
 /// [`REQUIRE_AUTH_ENV`]'s grammar.
@@ -324,7 +337,28 @@ fn write_owner_only(path: &Path, contents: &str) -> std::io::Result<()> {
 mod tests {
     use std::path::Path;
 
-    use super::{ApiToken, DEFAULT_TOKEN_FILE, parse_require_auth};
+    use super::{
+        ApiToken, DEFAULT_TOKEN_FILE, OLD_REQUIRE_AUTH_ENV, REQUIRE_AUTH_ENV, parse_require_auth,
+        require_auth_from,
+    };
+
+    #[test]
+    fn the_old_variable_still_locks_unless_the_new_one_says_otherwise() {
+        let old = |key: &str| (key == OLD_REQUIRE_AUTH_ENV).then(|| "true".to_owned());
+        assert_eq!(require_auth_from(old), Some((OLD_REQUIRE_AUTH_ENV, true)));
+        let both = |key: &str| {
+            Some(
+                if key == REQUIRE_AUTH_ENV {
+                    "false"
+                } else {
+                    "true"
+                }
+                .to_owned(),
+            )
+        };
+        assert_eq!(require_auth_from(both), Some((REQUIRE_AUTH_ENV, false)));
+        assert_eq!(require_auth_from(|_| None), None);
+    }
 
     #[test]
     fn the_require_auth_grammar_reads_both_words_and_ignores_a_typo() {

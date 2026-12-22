@@ -310,11 +310,8 @@ pub fn view(stored: &StoredConfig, lookup: impl Fn(&str) -> Option<String>) -> C
     .map(str::to_owned)
     .collect();
     // Listed only if it parses: `require_auth_from_env` ignores an unrecognised word.
-    if lookup(crate::auth::REQUIRE_AUTH_ENV)
-        .and_then(|value| crate::auth::parse_require_auth(&value))
-        .is_some()
-    {
-        overridden.push(crate::auth::REQUIRE_AUTH_ENV.to_owned());
+    if let Some((key, _)) = crate::auth::require_auth_from(&lookup) {
+        overridden.push(key.to_owned());
     }
     let mqtt = stored.mqtt.as_ref();
     ConfigView {
