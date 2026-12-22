@@ -476,6 +476,19 @@ fn value_for_write(model: &EntityModel, entity: &Entity, payload: &str) -> Resul
     }
 }
 
+/// Whether `payload` converts to a value of the feature named `key`, by the appliance's description.
+///
+/// # Errors
+///
+/// [`SetError::InvalidPayload`] for a feature the appliance does not declare, else the conversion
+/// error a write of the same payload would give.
+pub fn check_value(model: &EntityModel, key: &str, payload: &str) -> Result<(), SetError> {
+    let entity = model
+        .entity_by_key(key)
+        .ok_or_else(|| SetError::InvalidPayload(format!("unknown feature '{key}'")))?;
+    value_for_write(model, entity, payload).map(|_| ())
+}
+
 /// Builds the [`WriteCommand`] an incoming `…/set` maps to, **without** transmitting it.
 ///
 /// This is the exact command [`handle_set`] hands to the guard: usually a `/ro/values` write of the
@@ -766,7 +779,8 @@ fn build_start_with(
 
 /// The programme a start control payload names, or `None` for "the selected one": an empty
 /// payload, or the press payload Home Assistant's button sends.
-fn named_programme(payload: &str) -> Option<&str> {
+#[must_use]
+pub fn named_programme(payload: &str) -> Option<&str> {
     let payload = payload.trim();
     (!payload.is_empty() && payload != crate::discovery::BUTTON_PRESS_PAYLOAD).then_some(payload)
 }

@@ -61,6 +61,8 @@ export const deControls = {
   'presets.refused': 'Nicht gestartet: {reason}',
   'presets.delete': '{name} löschen',
   'presets.confirmDelete': 'Löschen?',
+  'presets.confirmHeat': 'Das Gerät heizt. Wirklich starten?',
+  'presets.confirmStart': 'Starten',
   'presets.edit': '{name} bearbeiten',
   'presets.nameLabel': 'Name',
   'presets.noOptions': 'Diese Vorlage hat keine Optionen.',

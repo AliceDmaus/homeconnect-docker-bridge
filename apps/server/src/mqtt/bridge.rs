@@ -494,6 +494,9 @@ impl Worker {
         self.client
             .subscribe(&discovery::legacy_config_filter(device))
             .await?;
+        self.client
+            .subscribe(&discovery::kessel_device_config_topic(device))
+            .await?;
         self.client.subscribe(&self.routes.discovery).await?;
         self.client.subscribe(&self.routes.sync).await?;
         self.client
@@ -506,7 +509,8 @@ impl Worker {
         self.migrate(false).await
     }
 
-    /// Announces, moving any per-entity configs found into the device message on the way.
+    /// Announces, moving what earlier versions published (per-entity configs, upstream Kessel's
+    /// device message) into this device message on the way.
     ///
     /// Home Assistant's order: `migrate_discovery` on each old topic (it unloads the entity and
     /// keeps its registry entry), the device message, then an empty retained payload on each.
@@ -526,7 +530,7 @@ impl Worker {
             tracing::info!(
                 device = %self.slug,
                 migrated = legacy.len(),
-                "moved per-entity discovery configs into the device message"
+                "moved earlier discovery configs into the device message"
             );
         }
         Ok(())
@@ -684,6 +688,14 @@ impl Worker {
         match &outcome {
             SetRouting::Accepted => {
                 tracing::info!(device = %self.slug, topic = relative, "MQTT command accepted");
+                return Ok(());
+            }
+            SetRouting::Selected => {
+                tracing::warn!(
+                    device = %self.slug,
+                    topic = relative,
+                    "preset only selected, not started: remote start is off or the door is open"
+                );
                 return Ok(());
             }
             SetRouting::NotOurs => return Ok(()),
@@ -848,6 +860,17 @@ mod tests {
         // Another integration's device under the same node id is not touched.
         let foreign = br#"{"unique_id":"x","device":{"identifiers":["zigbee_dishwasher"]}}"#;
         assert!(routes().classify(topic, foreign, true).is_none());
+    }
+
+    #[test]
+    fn the_device_message_kessel_left_behind_is_migrated() {
+        let topic = "homeassistant/device/kessel_dishwasher/config";
+        let config = br#"{"device":{"identifiers":["kessel_dishwasher"]},"components":{}}"#;
+        assert!(matches!(
+            routes().classify(topic, config, true),
+            Some(BrokerEvent::Legacy(found)) if found == topic
+        ));
+        assert!(routes().classify(topic, b"", true).is_none());
     }
 
     #[test]

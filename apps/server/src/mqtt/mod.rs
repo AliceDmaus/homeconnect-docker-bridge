@@ -191,6 +191,8 @@ pub enum SetRouting {
     Refused(String),
     /// The appliance accepted the write.
     Accepted,
+    /// A preset was selected with its options but not started: remote start is off or the door open.
+    Selected,
 }
 
 /// Routes one inbound `…/set` message to the device's writer.
@@ -228,7 +230,8 @@ pub async fn route_inbound_set(
         && let Some(verdict) = crate::presets::start_in_steps(state, slug, payload).await
     {
         return match verdict {
-            Ok(_) => SetRouting::Accepted,
+            Ok(crate::presets::Stepped::Started) => SetRouting::Accepted,
+            Ok(crate::presets::Stepped::Selected) => SetRouting::Selected,
             Err(error) => SetRouting::Refused(error.to_string()),
         };
     }

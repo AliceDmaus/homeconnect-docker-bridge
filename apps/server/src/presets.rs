@@ -237,6 +237,57 @@ pub fn start_payload(preset: &Preset) -> String {
     serde_json::json!({ "program": preset.program, "options": preset.options }).to_string()
 }
 
+/// Whether `payload` is a request with a body (`{"program":…}`), as a preset sends it, rather than
+/// a press or a bare programme key.
+fn is_request(payload: &str) -> bool {
+    payload.trim_start().starts_with('{')
+}
+
+/// The programme a start payload names, in any form the start topic takes: a request's `program` or
+/// a bare programme key. `None` for a press, which starts the selected one, and for a request that
+/// does not parse.
+fn requested_program(payload: &str) -> Option<String> {
+    if is_request(payload) {
+        return serde_json::from_str::<serde_json::Value>(payload)
+            .ok()?
+            .get("program")?
+            .as_str()
+            .map(str::to_owned);
+    }
+    hc_core::bridge::named_programme(payload).map(str::to_owned)
+}
+
+/// Why an edited preset's values cannot be stored, or `None` when they can.
+///
+/// Only a value that changes is judged: it must be one the appliance declares for the option, and of
+/// the stored value's kind, so a number field left empty is caught here rather than at the start.
+#[must_use]
+pub fn invalid_change(
+    model: &hc_profile::EntityModel,
+    preset: &Preset,
+    options: &BTreeMap<String, String>,
+) -> Option<String> {
+    let kind = |text: &str| {
+        serde_json::from_str::<serde_json::Value>(text)
+            .ok()
+            .map(|value| (value.is_number(), value.is_boolean()))
+            .unwrap_or_default()
+    };
+    preset.options.iter().find_map(|(key, stored)| {
+        let value = options.get(key).filter(|value| *value != stored)?;
+        // An enumeration's members are names, some of which read as numbers; the check below knows them.
+        let named = model
+            .entity_by_key(key)
+            .is_some_and(|entity| model.enum_type_of(entity).is_some());
+        if value.trim().is_empty() || (!named && kind(value) != kind(stored)) {
+            return Some(format!("'{value}' is not a value for {key}"));
+        }
+        hc_core::bridge::check_value(model, key, value)
+            .err()
+            .map(|error| format!("{key}: {error}"))
+    })
+}
+
 /// How long a start waits for the appliance to report the programme it was asked to select. The
 /// washer takes about four seconds.
 const SELECTION_WAIT: Duration = Duration::from_secs(10);
@@ -257,16 +308,15 @@ const OPTIONS_SETTLE: Duration = Duration::from_millis(800);
 ///
 /// # Errors
 ///
-/// The guard's or the appliance's refusal of the selection.
+/// The guard's or the appliance's refusal of the selection, or a selection that does not show where
+/// the options are written to the selected programme next (see [`start_in_steps`]): they would land
+/// on another one.
 pub async fn select_for_start(
     state: &crate::state::AppState,
     slug: &str,
     payload: &str,
 ) -> Result<(), hc_core::write::WriteError> {
-    let Some(program) = serde_json::from_str::<serde_json::Value>(payload)
-        .ok()
-        .and_then(|request| request.get("program")?.as_str().map(str::to_owned))
-    else {
+    let Some(program) = requested_program(payload) else {
         return Ok(());
     };
     let (Some(entry), Some(writer)) = (state.devices().entry(slug), state.writers().writer(slug))
@@ -279,14 +329,18 @@ pub async fn select_for_start(
     }
     // A washer takes no programme while it is off: it reports the selection read-only then.
     let shadow = state.shadows().shadow(slug);
-    if !selection_open(&entry.entity_descriptors(shadow.as_deref())) {
+    let entities = entry.entity_descriptors(shadow.as_deref());
+    if !selection_open(&entities) {
         return Err(hc_core::write::WriteError::NotNow(
             "remote start is off: switch it on at the appliance".to_owned(),
         ));
     }
+    let device_type = &entry.profile.identity().device_type;
+    let written_apart = starts_in_steps(device_type)
+        || (selecting_only_selects(device_type) && start_held_back(&entities));
     let command = hc_core::bridge::build_select_only_command(&entry.model, &entry.live, &program)
         .or_else(|| {
-            selecting_only_selects(&entry.profile.identity().device_type)
+            selecting_only_selects(device_type)
                 .then(|| hc_core::bridge::build_select_command(&entry.model, &program).ok())
                 .flatten()
         });
@@ -297,6 +351,11 @@ pub async fn select_for_start(
     let deadline = tokio::time::Instant::now() + SELECTION_WAIT;
     while selected().as_deref() != Some(program.as_str()) {
         if tokio::time::Instant::now() >= deadline {
+            if written_apart {
+                return Err(hc_core::write::WriteError::NotNow(
+                    "the appliance did not confirm the programme; nothing was started".to_owned(),
+                ));
+            }
             tracing::warn!(device = %slug, %program, "the selection did not show; starting anyway");
             return Ok(());
         }
@@ -343,12 +402,17 @@ pub enum Stepped {
 /// the appliance is left. Otherwise a washer or dryer still gets the steps, because it answers a
 /// start frame that carries options with a 400 even when each of them is writable.
 ///
-/// Runs after [`select_for_start`]. `None` when the one-frame start is to be tried instead.
+/// Runs after [`select_for_start`]. `None` when the one-frame start is to be tried instead: always
+/// for a payload that brings no options (a press, a bare programme key), so the appliance itself
+/// answers whether it starts.
 pub async fn start_in_steps(
     state: &crate::state::AppState,
     slug: &str,
     payload: &str,
 ) -> Option<Result<Stepped, hc_core::write::WriteError>> {
+    if !is_request(payload) || requested_program(payload).is_none() {
+        return None;
+    }
     let entry = state.devices().entry(slug)?;
     let device_type = &entry.profile.identity().device_type;
     if !selecting_only_selects(device_type) {
@@ -388,9 +452,7 @@ async fn start_plain(
             "no live session to the appliance".to_owned(),
         ));
     };
-    let program = serde_json::from_str::<serde_json::Value>(payload)
-        .ok()
-        .and_then(|request| request.get("program")?.as_str().map(str::to_owned));
+    let program = requested_program(payload);
     let values = state
         .shadows()
         .shadow(slug)
@@ -403,7 +465,8 @@ async fn start_plain(
 }
 
 /// Writes the options of `payload` the selected programme takes, each as its own value, skipping
-/// those already set. Every option is tried; the first refusal is returned.
+/// those already set. Every option is tried; the first refusal is returned, a value the appliance
+/// does not declare included: starting without it would run something else than the preset says.
 async fn write_options(
     state: &crate::state::AppState,
     slug: &str,
@@ -454,6 +517,9 @@ async fn write_options(
             Ok(command) => command,
             Err(error) => {
                 tracing::warn!(device = %slug, option = %key, %error, "preset option not written");
+                first_refusal.get_or_insert_with(|| {
+                    hc_core::write::WriteError::NotNow(format!("{key}: {error}"))
+                });
                 continue;
             }
         };
@@ -478,9 +544,7 @@ pub fn start_request(
     shadow: Option<&parking_lot::Mutex<hc_core::shadow::Shadow>>,
     payload: &str,
 ) -> String {
-    let named = serde_json::from_str::<serde_json::Value>(payload)
-        .ok()
-        .and_then(|request| request.get("program")?.as_str().map(str::to_owned));
+    let named = requested_program(payload);
     match named {
         Some(program) if entry.selected_program_key(shadow).as_deref() == Some(&program) => {
             startable_payload(payload, &entry.entity_descriptors(shadow))

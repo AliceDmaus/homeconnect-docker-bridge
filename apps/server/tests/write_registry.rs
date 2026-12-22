@@ -813,3 +813,263 @@ async fn the_stop_route_aborts_the_active_programme() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Presets and starts, on a dishwasher and on the same profile declared a washer.
+// ---------------------------------------------------------------------------------------------
+
+const ECO: &str = "Dishcare.Dishwasher.Program.Eco50";
+const VARIO: &str = "Dishcare.Dishwasher.Option.VarioSpeedPlus";
+const REMOTE_START: &str = "BSH.Common.Status.RemoteControlStartAllowed";
+
+/// The dishwasher fixture with its manifest's type replaced: there is no washer fixture, and the
+/// start path is chosen by the declared type.
+fn dishwasher_declared_as(device_type: &str) -> Profile {
+    use std::io::{Read as _, Write as _};
+    let mut source = zip::ZipArchive::new(std::io::Cursor::new(common::fixture_zip_bytes(
+        "dishwasher-tls.zip",
+    )))
+    .expect("the fixture is a ZIP");
+    let mut target = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for index in 0..source.len() {
+        let mut member = source.by_index(index).expect("readable member");
+        let name = member.name().to_owned();
+        let mut body = String::new();
+        member.read_to_string(&mut body).expect("text member");
+        if name.to_ascii_lowercase().ends_with(".json") {
+            body = body.replace("\"Dishwasher\"", &format!("\"{device_type}\""));
+        }
+        target
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .expect("member starts");
+        target.write_all(body.as_bytes()).expect("member written");
+    }
+    let bytes = target.finish().expect("archive closes").into_inner();
+    Profile::from_zip_bytes(&bytes).expect("the rewritten fixture parses")
+}
+
+struct Starter {
+    state: AppState,
+    wire: Wire,
+    shadow: Arc<Mutex<hc_core::shadow::Shadow>>,
+}
+
+impl Starter {
+    fn new(device_type: &str) -> Self {
+        let state = AppState::new(common::bus()).with_token(ApiToken::from_string(TEST_TOKEN));
+        let profile = dishwasher_declared_as(device_type);
+        state.devices().insert(
+            "machine",
+            DeviceEntry::from_profile("machine", DeviceRole::Dishwasher, &profile),
+        );
+        let (writer, wire) = installed_writer(ED_MSG_ID);
+        state.writers().install("machine", writer);
+        let shadow = Arc::new(Mutex::new(hc_core::shadow::Shadow::new()));
+        state.shadows().install("machine", Arc::clone(&shadow));
+        Self {
+            state,
+            wire,
+            shadow,
+        }
+    }
+
+    fn uid(&self, key: &str) -> u16 {
+        let entry = self.state.devices().entry("machine").expect("registered");
+        entry.model.entity_by_key(key).map_or_else(
+            || {
+                *entry
+                    .model
+                    .programs()
+                    .iter()
+                    .find(|(_, program)| program.key.as_deref() == Some(key))
+                    .expect("declared")
+                    .0
+            },
+            |entity| entity.uid,
+        )
+    }
+
+    fn report(&self, key: &str, value: serde_json::Value) {
+        self.shadow
+            .lock()
+            .set_optimistic(u64::from(self.uid(key)), value);
+    }
+
+    /// Selects some programme other than [`ECO`] and returns its uid.
+    fn select_another(&self) -> u16 {
+        let eco = self.uid(ECO);
+        let entry = self.state.devices().entry("machine").expect("registered");
+        let other = *entry
+            .model
+            .programs()
+            .keys()
+            .find(|uid| **uid != eco)
+            .expect("a second programme");
+        self.report(
+            "BSH.Common.Root.SelectedProgram",
+            serde_json::Value::from(other),
+        );
+        other
+    }
+
+    async fn start(&self, payload: &str) -> server::mqtt::SetRouting {
+        let base = server::mqtt::MqttSettings::DEFAULT_BASE;
+        let topic = format!("{base}/machine/{}", hc_core::bridge::START_PROGRAM_TOPIC);
+        server::mqtt::route_inbound_set(&self.state, base, "machine", &topic, payload).await
+    }
+
+    fn frames(&self) -> Vec<serde_json::Value> {
+        self.wire
+            .frames
+            .lock()
+            .iter()
+            .map(|bytes| serde_json::from_slice(bytes).expect("plaintext JSON"))
+            .collect()
+    }
+}
+
+fn eco_with(option: &str, value: &str) -> String {
+    serde_json::json!({ "program": ECO, "options": { option: value } }).to_string()
+}
+
+/// A bare programme key starts that programme on a washer, not the one it has selected.
+#[tokio::test]
+async fn a_bare_programme_key_starts_that_programme_on_a_washer() {
+    let washer = Starter::new("Washer");
+    washer.select_another();
+    // The appliance follows the selection a moment later.
+    let shadow = Arc::clone(&washer.shadow);
+    let (selected, eco) = (
+        washer.uid("BSH.Common.Root.SelectedProgram"),
+        washer.uid(ECO),
+    );
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        shadow
+            .lock()
+            .set_optimistic(u64::from(selected), serde_json::Value::from(eco));
+    });
+
+    let outcome = washer.start(ECO).await;
+    assert!(
+        matches!(outcome, server::mqtt::SetRouting::Accepted),
+        "{outcome:?}"
+    );
+    let frames = washer.frames();
+    let start = frames.last().expect("a start frame");
+    assert_eq!(start["resource"], "/ro/activeProgram");
+    assert_eq!(start["data"][0]["program"], serde_json::Value::from(eco));
+}
+
+/// The start button always reaches the appliance, which answers for itself: with remote start off
+/// it must not be reported as accepted without a frame.
+#[tokio::test]
+async fn a_press_with_remote_start_off_is_put_to_the_appliance() {
+    for kind in ["Dishwasher", "Washer"] {
+        let machine = Starter::new(kind);
+        machine.select_another();
+        machine.report(REMOTE_START, serde_json::Value::Bool(false));
+        let _outcome = machine.start("true").await;
+        let frames = machine.frames();
+        assert_eq!(frames.len(), 1, "{kind}: the start is sent");
+        assert_eq!(frames[0]["resource"], "/ro/activeProgram");
+    }
+}
+
+/// A preset with remote start off is selected, and reported as that rather than as started.
+#[tokio::test]
+async fn a_preset_with_remote_start_off_is_reported_as_selected() {
+    let washer = Starter::new("Washer");
+    washer.report(
+        "BSH.Common.Root.SelectedProgram",
+        serde_json::Value::from(washer.uid(ECO)),
+    );
+    washer.report(REMOTE_START, serde_json::Value::Bool(false));
+    let outcome = washer.start(&eco_with(VARIO, "true")).await;
+    assert!(
+        matches!(outcome, server::mqtt::SetRouting::Selected),
+        "{outcome:?}"
+    );
+    let frames = washer.frames();
+    assert_eq!(frames.len(), 1, "only the option");
+    assert_eq!(frames[0]["resource"], "/ro/values");
+}
+
+/// A selection the appliance never shows ends the start: the options would land on the programme
+/// that is still selected.
+#[tokio::test]
+async fn an_unconfirmed_selection_writes_no_options() {
+    let washer = Starter::new("Washer");
+    washer.select_another();
+    washer.report(REMOTE_START, serde_json::Value::Bool(false));
+    let outcome = washer.start(&eco_with(VARIO, "true")).await;
+    assert!(
+        matches!(outcome, server::mqtt::SetRouting::Refused(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(washer.frames().len(), 1, "the selection and nothing after");
+}
+
+/// An edit is refused when a value is no value of its option, and stores nothing.
+#[tokio::test]
+async fn an_edited_preset_takes_only_values_its_options_have() {
+    let machine = Starter::new("Dishwasher");
+    let stored = std::collections::BTreeMap::from([(VARIO.to_owned(), "false".to_owned())]);
+    machine
+        .state
+        .presets()
+        .add("machine", "Eco", ECO.to_owned(), stored)
+        .expect("saved");
+    for (value, status) in [
+        ("", StatusCode::BAD_REQUEST),
+        ("60", StatusCode::BAD_REQUEST),
+        ("true", StatusCode::OK),
+    ] {
+        let body = serde_json::json!({ "name": "Eco", "options": { VARIO: value } });
+        let request = Request::builder()
+            .method("PUT")
+            .uri("/api/devices/machine/presets/eco")
+            .header("content-type", "application/json")
+            .header(TOKEN_HEADER, TEST_TOKEN)
+            .body(Body::from(body.to_string()))
+            .expect("a well-formed request");
+        let reply = common::send(server::api::app(machine.state.clone()), request).await;
+        assert_eq!(reply.status, status, "'{value}': {}", reply.body);
+    }
+    let preset = machine.state.presets().get("machine", "eco").expect("kept");
+    assert_eq!(preset.options.get(VARIO).map(String::as_str), Some("true"));
+    assert_eq!(machine.wire.byte_count(), 0, "the appliance is not asked");
+}
+
+/// An oven preset keeps how long it runs: without it the oven would not switch off.
+#[test]
+fn an_oven_preset_keeps_its_duration() {
+    const DURATION: &str = "BSH.Common.Option.Duration";
+    let state = state_with("oven", DeviceRole::Oven, "oven-tls.zip");
+    let entry = state.devices().entry("oven").expect("registered");
+    let duration = entry.model.entity_by_key(DURATION).expect("declared").uid;
+    let program = *entry
+        .model
+        .programs()
+        .iter()
+        .find(|(_, program)| {
+            program
+                .options
+                .iter()
+                .any(|option| option.ref_uid == duration)
+        })
+        .expect("a timed programme")
+        .0;
+    let selected = entry
+        .model
+        .entity_by_key("BSH.Common.Root.SelectedProgram")
+        .expect("declared")
+        .uid;
+    let mut shadow = hc_core::shadow::Shadow::new();
+    shadow.set_optimistic(u64::from(selected), serde_json::Value::from(program));
+    shadow.set_optimistic(u64::from(duration), serde_json::Value::from(1800));
+    let (_, options) = entry
+        .preset_snapshot(Some(&Mutex::new(shadow)))
+        .expect("a programme is selected");
+    assert_eq!(options.get(DURATION).map(String::as_str), Some("1800"));
+}

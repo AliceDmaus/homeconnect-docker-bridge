@@ -215,16 +215,16 @@ impl DeviceEntry {
 
     /// What a preset saved now would hold: the selected programme's key and every option of that
     /// programme the appliance accepts now and holds a value for. Start and end times are left out:
-    /// a preset says what to run, not when. `None` while no programme is selected.
+    /// a preset says what to run, not when. How long it runs is part of what: an oven preset without
+    /// its duration would not switch off. `None` while no programme is selected.
     #[must_use]
     pub fn preset_snapshot(
         &self,
         shadow: Option<&Mutex<Shadow>>,
     ) -> Option<(String, BTreeMap<String, String>)> {
-        const TIMING: [&str; 3] = [
+        const TIMING: [&str; 2] = [
             "BSH.Common.Option.StartInRelative",
             "BSH.Common.Option.FinishInRelative",
-            "BSH.Common.Option.Duration",
         ];
         let program = self.selected_program(shadow)?;
         let key = program.key.clone()?;

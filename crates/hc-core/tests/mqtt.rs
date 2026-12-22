@@ -1054,7 +1054,15 @@ fn a_per_entity_config_from_an_earlier_version_is_recognised_for_migration() {
         topic,
         br#"{"device":{"identifiers":["zigbee_dishwasher"]}}"#
     ));
-    // The device message itself is not legacy, nor is another slug's config.
+    // Upstream Kessel's identifier, in either form it published.
+    let kessel = br#"{"device":{"identifiers":["kessel_dishwasher"]}}"#;
+    assert!(is_legacy_config(&device, topic, kessel));
+    assert!(is_legacy_config(
+        &device,
+        "homeassistant/device/kessel_dishwasher/config",
+        kessel
+    ));
+    // This build's own device message is not legacy, nor is another slug's config.
     assert!(!is_legacy_config(
         &device,
         "homeassistant/device/homeconnect_dishwasher/config",

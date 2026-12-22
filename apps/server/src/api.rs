@@ -601,14 +601,22 @@ async fn update_preset(
     Path((slug, id)): Path<(String, String)>,
     Json(request): Json<crate::types::PresetUpdate>,
 ) -> Result<Json<crate::types::Preset>, ApiFailure> {
-    if state.devices().entry(&slug).is_none() {
-        return Err(ApiFailure::not_found("no such device"));
-    }
+    let entry = state
+        .devices()
+        .entry(&slug)
+        .ok_or_else(|| ApiFailure::not_found("no such device"))?;
     let name = request.name.trim();
     if name.is_empty() || name.chars().count() > 40 {
         return Err(ApiFailure::bad_request(
             "a preset needs a name of 1 to 40 characters",
         ));
+    }
+    let stored = state
+        .presets()
+        .get(&slug, &id)
+        .ok_or_else(|| ApiFailure::not_found("no such preset"))?;
+    if let Some(reason) = crate::presets::invalid_change(&entry.model, &stored, &request.options) {
+        return Err(ApiFailure::bad_request(reason));
     }
     match state.presets().update(&slug, &id, name, &request.options) {
         Ok(Some(preset)) => {

@@ -58,6 +58,8 @@ export const enControls = {
   'presets.refused': 'Not started: {reason}',
   'presets.delete': 'Delete {name}',
   'presets.confirmDelete': 'Delete?',
+  'presets.confirmHeat': 'This appliance produces heat. Really start?',
+  'presets.confirmStart': 'Start',
   'presets.edit': 'Edit {name}',
   'presets.nameLabel': 'Name',
   'presets.noOptions': 'This preset has no options.',

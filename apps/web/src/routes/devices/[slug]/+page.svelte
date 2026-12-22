@@ -304,7 +304,7 @@
                 index={2}
               />
               {#if device !== null && device.ever_writable}
-                <PresetsCard {api} {slug} {entities} {programs} index={3} />
+                <PresetsCard {api} {slug} role={device.role} {entities} {programs} index={3} />
               {/if}
             {/if}
 

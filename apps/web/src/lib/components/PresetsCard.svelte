@@ -8,12 +8,14 @@
    * a tap selects the preset (programme and options) instead, as the vendor app does, and it is
    * started at the appliance. The appliance's refusal is shown as it comes. Deleting asks once more inline, since the viewer refuses browser dialogs.
    *
+   * On an appliance that produces heat a start asks once more too, like every other write there.
+   *
    * The pencil changes a preset in place (name and option values), keeping its id and so its Home
    * Assistant button.
    */
   import type { ApiClient } from '$lib/api';
   import type { EntityDescriptor, Preset, ProgramDescriptor } from '$lib/api-types';
-  import { memberName, writableNow } from '$lib/controls';
+  import { confirmsWrites, memberName, writableNow } from '$lib/controls';
   import { startBlock } from '$lib/programme';
   import { presetText } from '$lib/presets';
   import { Pencil, Play, Plus, Star, X } from '$lib/icons';
@@ -23,6 +25,7 @@
   const {
     api,
     slug,
+    role,
     entities,
     programs,
     index = 0,
@@ -32,6 +35,7 @@
       'presets' | 'savePreset' | 'updatePreset' | 'deletePreset' | 'startPreset'
     >;
     slug: string;
+    role: string;
     entities: EntityDescriptor[];
     programs: ProgramDescriptor[];
     index?: number;
@@ -42,6 +46,8 @@
   let busy = $state(false);
   let message = $state<{ text: string; bad: boolean } | null>(null);
   let confirming = $state<string | null>(null);
+  /** The preset whose start waits for the second tap, on an appliance that produces heat. */
+  let starting = $state<string | null>(null);
   /** The preset whose editor is open. */
   let editing = $state<string | null>(null);
 
@@ -100,7 +106,17 @@
     }
   }
 
+  function requestStart(preset: Preset): void {
+    if (confirmsWrites(role) && !unreachable) {
+      message = null;
+      starting = starting === preset.id ? null : preset.id;
+      return;
+    }
+    void start(preset);
+  }
+
   async function start(preset: Preset): Promise<void> {
+    starting = null;
     if (unreachable) {
       message = { text: presetText('presets.remoteStartNeeded'), bad: true };
       return;
@@ -206,7 +222,7 @@
                 : block === 'doorOpen'
                   ? presetText('presets.doorOpen')
                   : undefined}
-          onclick={() => void start(preset)}
+          onclick={() => requestStart(preset)}
           aria-label={presetText('presets.start', { name: preset.name })}
           class="press bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-full disabled:opacity-60"
         >
@@ -253,6 +269,33 @@
           </button>
         {/if}
       </div>
+      {#if starting === preset.id}
+        <div
+          class="flex flex-wrap items-center justify-between gap-2"
+          data-testid="preset-start-question"
+        >
+          <span class="text-destructive min-w-0 flex-1 text-xs font-medium">
+            {presetText('presets.confirmHeat')}
+          </span>
+          <button
+            type="button"
+            data-testid="preset-start-cancel"
+            onclick={() => (starting = null)}
+            class="press rounded-full border px-3 py-1.5 text-xs font-semibold"
+          >
+            {presetText('presets.cancel')}
+          </button>
+          <button
+            type="button"
+            data-testid="preset-start-confirm"
+            disabled={busy || block === 'running'}
+            onclick={() => void start(preset)}
+            class="press text-destructive rounded-full border px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+          >
+            {presetText('presets.confirmStart')}
+          </button>
+        </div>
+      {/if}
       {#if editing === preset.id}
         <PresetEditor
           {preset}

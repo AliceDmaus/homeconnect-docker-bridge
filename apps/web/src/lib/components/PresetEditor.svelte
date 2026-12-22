@@ -5,8 +5,9 @@
    * deleting and saving anew would give it a new entity.
    *
    * Only the stored values change: the appliance is not contacted, and an option the programme
-   * does not take is not added. A value the appliance does not accept with this programme is
-   * refused when the preset starts.
+   * does not take is not added. The daemon refuses a value the option does not have; one that only
+   * this programme does not take is refused when the preset starts. A number's bounds are not
+   * enforced here: the live ones are those of the programme selected now, not of the preset's.
    */
   import type { EntityDescriptor, Preset } from '$lib/api-types';
   import { memberName } from '$lib/controls';
@@ -62,7 +63,10 @@
       };
     }),
   );
-  const valid = $derived(draft.name.trim() !== '' && draft.name.trim().length <= 40);
+  const filled = $derived(
+    rows.every((row) => row.kind !== 'number' || (draft.values[row.key] ?? '').trim() !== ''),
+  );
+  const valid = $derived(filled && draft.name.trim() !== '' && draft.name.trim().length <= 40);
 </script>
 
 <form
@@ -93,7 +97,9 @@
       data-testid="preset-edit-option"
       data-key={row.key}
     >
-      <span class="min-w-0 flex-1">{row.label}</span>
+      <span class="min-w-0 flex-1">
+        {row.label}{row.kind === 'number' && row.entity?.unit ? ` (${row.entity.unit})` : ''}
+      </span>
       {#if row.kind === 'toggle'}
         <input
           type="checkbox"
@@ -114,11 +120,10 @@
         <input
           type="number"
           inputmode="decimal"
-          min={row.entity?.min ?? undefined}
-          max={row.entity?.max ?? undefined}
-          step={row.entity?.step ?? 'any'}
+          required
+          step="any"
           value={draft.values[row.key]}
-          onchange={(event) => (draft.values[row.key] = event.currentTarget.value)}
+          oninput={(event) => (draft.values[row.key] = event.currentTarget.value)}
           class="bg-surface-strong h-9 w-28 shrink-0 rounded-full border px-3 text-right text-sm tabular-nums"
         />
       {:else}

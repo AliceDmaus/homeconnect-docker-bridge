@@ -309,6 +309,10 @@ fn slugify(text: &str) -> String {
 /// another integration's device identifier.
 const DEVICE_ID_PREFIX: &str = "homeconnect_";
 
+/// The prefix upstream Kessel uses. The entities' `unique_id`s are the same there, so what it left
+/// on the broker has to be migrated or Home Assistant rejects this build's as duplicates.
+const KESSEL_ID_PREFIX: &str = "kessel_";
+
 /// The HA `device` object every config on this appliance shares.
 ///
 /// Without a `device`, HA registers each config as a standalone entity and shows no device.
@@ -1055,28 +1059,38 @@ pub fn legacy_config_filter(device: &DeviceId) -> String {
     format!("homeassistant/+/{}/+/config", device.as_str())
 }
 
+/// The device message upstream Kessel retained for `device`.
+#[must_use]
+pub fn kessel_device_config_topic(device: &DeviceId) -> String {
+    format!(
+        "homeassistant/device/{KESSEL_ID_PREFIX}{}/config",
+        device.as_str()
+    )
+}
+
 /// What tells Home Assistant to unload a per-entity config but keep its registry entry, so the same
 /// `unique_id` can move into the device message with its name, area and settings intact.
 pub const MIGRATE_PAYLOAD: &[u8] = br#"{"migrate_discovery":true}"#;
 
-/// Whether a message on [`legacy_config_filter`] is a per-entity config Kessel published for
-/// `device`, and so one to migrate and clear.
+/// Whether a message is a per-entity config ([`legacy_config_filter`]) or upstream Kessel's device
+/// message ([`kessel_device_config_topic`]) for `device`, and so one to migrate and clear.
 ///
 /// Matched on the device identifier inside the payload, not on the topic alone: another
 /// integration may use the same node id. The migration marker and empty clears are not configs.
 #[must_use]
 pub fn is_legacy_config(device: &DeviceId, topic: &str, payload: &[u8]) -> bool {
     let mut levels = topic.split('/');
-    let shaped = levels.next() == Some("homeassistant")
+    let per_entity = levels.next() == Some("homeassistant")
         && levels.next().is_some_and(|component| component != "device")
         && levels.next() == Some(device.as_str())
         && levels.next().is_some()
         && levels.next() == Some("config")
         && levels.next().is_none();
-    if !shaped || payload.is_empty() {
+    if !(per_entity || topic == kessel_device_config_topic(device)) || payload.is_empty() {
         return false;
     }
-    let identifier = format!("{DEVICE_ID_PREFIX}{}", device.as_str());
+    let ours =
+        [DEVICE_ID_PREFIX, KESSEL_ID_PREFIX].map(|prefix| format!("{prefix}{}", device.as_str()));
     serde_json::from_slice::<Value>(payload)
         .ok()
         .and_then(|config| {
@@ -1089,7 +1103,8 @@ pub fn is_legacy_config(device: &DeviceId, topic: &str, payload: &[u8]) -> bool 
         .is_some_and(|identifiers| {
             identifiers
                 .iter()
-                .any(|id| id.as_str() == Some(identifier.as_str()))
+                .filter_map(Value::as_str)
+                .any(|id| ours.iter().any(|own| own == id))
         })
 }
 
